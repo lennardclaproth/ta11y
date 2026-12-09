@@ -23,7 +23,7 @@ func TestDeleteClassRemovesItsChildren(t *testing.T) {
 	eachDialect(t, func(t *testing.T, db *storage.DB) {
 		ctx := context.Background()
 		store := storage.NewSQLXAssetsStore(db)
-		accID := uuid.New()
+		accID := seedAccount(t, db, "collector", "collector@example.com")
 
 		if err := store.CreateAccount(ctx, assets.NewAccount(accID)); err != nil {
 			t.Fatalf("create account projection: %v", err)
@@ -97,7 +97,7 @@ func TestMutationsForClassesGroupsNewestFirst(t *testing.T) {
 	eachDialect(t, func(t *testing.T, db *storage.DB) {
 		ctx := context.Background()
 		store := storage.NewSQLXAssetsStore(db)
-		accID := uuid.New()
+		accID := seedAccount(t, db, "collector", "collector@example.com")
 
 		if err := store.CreateAccount(ctx, assets.NewAccount(accID)); err != nil {
 			t.Fatalf("create account projection: %v", err)

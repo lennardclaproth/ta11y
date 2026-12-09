@@ -31,7 +31,7 @@ func TestCashflowAccountProjectionEnablesTransactions(t *testing.T) {
 
 		var projections int
 		if err := db.GetContext(t.Context(), &projections,
-			db.Rebind(`SELECT COUNT(*) FROM cashflow_accounts WHERE account_id = ?`), accountID,
+			db.Rebind(`SELECT COUNT(*) FROM `+table(db, storage.SchemaCashflow, storage.TableAccounts, "cashflow_accounts")+` WHERE account_id = ?`), accountID,
 		); err != nil {
 			t.Fatalf("count projections: %v", err)
 		}

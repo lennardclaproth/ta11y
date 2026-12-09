@@ -182,8 +182,11 @@ Run `make help` for the full list. Highlights:
 ## Testing
 
 - Unit tests: `make test` (fast, no infrastructure).
-- Integration tests: `make test-integration` (real DB; in-process SQLite, no extra infra). See
-  `apps/api/docs/TESTING.md`.
+- Integration tests: `make test-integration` (in-process SQLite plus a Postgres 16 Testcontainers
+  container, so Docker must be running; or set `TA11Y_TEST_POSTGRES_DSN` to use an existing
+  server). Without either the Postgres subtests skip; when `CI` is true they fail. On Podman,
+  set `TESTCONTAINERS_RYUK_DISABLED=true` (a killed run can then leave the container behind;
+  remove it with `podman rm -f`). See `apps/api/docs/TESTING.md`.
 - Frontend component tests run through Storybook's Vitest addon; there is no top-level `test` script.
 
 ## Agent / contributor guidance

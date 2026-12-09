@@ -64,7 +64,7 @@ func seedRuleTransaction(
 	// ignored or restored by hand.
 	if overridden {
 		if _, err := db.ExecContext(t.Context(),
-			db.Rebind(`UPDATE transactions SET ignore_overridden = ? WHERE id = ?`), true, tx.ID,
+			db.Rebind(`UPDATE `+table(db, storage.SchemaCashflow, storage.TableTransactions, "transactions")+` SET ignore_overridden = ? WHERE id = ?`), true, tx.ID,
 		); err != nil {
 			t.Fatalf("mark transaction as decided by hand: %v", err)
 		}
@@ -101,7 +101,7 @@ func seedImport(t *testing.T, db *storage.DB, accountID uuid.UUID, name string) 
 	vendorID := uuid.New()
 	now := time.Now().UTC()
 	if _, err := db.ExecContext(t.Context(),
-		db.Rebind(`INSERT INTO vendors (id, name, type, active, import_disabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		db.Rebind(`INSERT INTO `+table(db, storage.SchemaVendors, storage.TableVendors, "vendors")+` (id, name, type, active, import_disabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`),
 		vendorID, name, "bank", true, false, now, now,
 	); err != nil {
 		t.Fatalf("create vendor: %v", err)
@@ -109,7 +109,7 @@ func seedImport(t *testing.T, db *storage.DB, accountID uuid.UUID, name string) 
 
 	importID := uuid.New()
 	if _, err := db.ExecContext(t.Context(),
-		db.Rebind(`INSERT INTO imports (id, vendor_id, account_id, type, source, path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		db.Rebind(`INSERT INTO `+table(db, storage.SchemaImports, storage.TableImports, "imports")+` (id, vendor_id, account_id, type, source, path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		importID, vendorID, accountID, "cashflow", name, fmt.Sprintf("/tmp/%s.csv", name), "completed", now, now,
 	); err != nil {
 		t.Fatalf("create import: %v", err)

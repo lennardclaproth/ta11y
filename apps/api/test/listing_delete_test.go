@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
+	"github.com/lennardclaproth/ta11y/internal/portfolio"
 	"github.com/lennardclaproth/ta11y/internal/storage"
 )
 
@@ -36,15 +37,11 @@ func seedPosition(t *testing.T, db *storage.DB, listingID uuid.UUID) {
 	ctx := context.Background()
 	accountID := seedAccount(t, db, "holder", "holder@example.com")
 
-	exec := db.GetExecutor(ctx)
-	if _, err := exec.ExecContext(ctx,
-		db.Rebind(`INSERT INTO portfolio_accounts (id, account_id) VALUES (?, ?)`),
-		uuid.New(), accountID,
-	); err != nil {
+	if err := storage.NewSQLXPortfolioStore(db).CreateAccount(ctx, portfolio.NewAccount(accountID)); err != nil {
 		t.Fatalf("seed portfolio account: %v", err)
 	}
-	if _, err := exec.ExecContext(ctx,
-		db.Rebind(`INSERT INTO positions (id, account_id, listing_id, symbol, open_date, quantity)
+	if _, err := db.GetExecutor(ctx).ExecContext(ctx,
+		db.Rebind(`INSERT INTO `+table(db, storage.SchemaPortfolio, storage.TablePositions, "positions")+` (id, account_id, listing_id, symbol, open_date, quantity)
 		           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, 10)`),
 		uuid.New(), accountID, listingID, "HELD",
 	); err != nil {

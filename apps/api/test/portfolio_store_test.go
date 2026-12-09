@@ -22,10 +22,7 @@ func seedPortfolioAccount(t *testing.T, db *storage.DB) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
 	accountID := seedAccount(t, db, "investor", "investor@example.com")
-	if _, err := db.GetExecutor(ctx).ExecContext(ctx,
-		db.Rebind(`INSERT INTO portfolio_accounts (id, account_id) VALUES (?, ?)`),
-		uuid.New(), accountID,
-	); err != nil {
+	if err := storage.NewSQLXPortfolioStore(db).CreateAccount(ctx, portfolio.NewAccount(accountID)); err != nil {
 		t.Fatalf("seed portfolio account: %v", err)
 	}
 	return accountID
@@ -171,13 +168,13 @@ func TestManualPortfolioTransactionWritesLeaveImportedRowsAlone(t *testing.T) {
 		vendorID, importID := uuid.New(), uuid.New()
 		exec := db.GetExecutor(ctx)
 		if _, err := exec.ExecContext(ctx,
-			db.Rebind(`INSERT INTO vendors (id, name, type) VALUES (?, ?, ?)`),
+			db.Rebind(`INSERT INTO `+table(db, storage.SchemaVendors, storage.TableVendors, "vendors")+` (id, name, type) VALUES (?, ?, ?)`),
 			vendorID, "DEGIRO", "brokerage",
 		); err != nil {
 			t.Fatalf("seed vendor: %v", err)
 		}
 		if _, err := exec.ExecContext(ctx,
-			db.Rebind(`INSERT INTO imports (id, vendor_id, type, path) VALUES (?, ?, ?, ?)`),
+			db.Rebind(`INSERT INTO `+table(db, storage.SchemaImports, storage.TableImports, "imports")+` (id, vendor_id, type, path) VALUES (?, ?, ?, ?)`),
 			importID, vendorID, "portfolio", "statement.csv",
 		); err != nil {
 			t.Fatalf("seed import: %v", err)
@@ -269,13 +266,13 @@ func TestPortfolioRebuildWritesTheWholeHistory(t *testing.T) {
 			if err := builder.Build(ctx, accountID); err != nil {
 				t.Fatalf("rebuild %d: %v", run, err)
 			}
-			if got := countRows(t, db, "position_snapshots", accountID); got != days {
+			if got := countRows(t, db, table(db, storage.SchemaPortfolio, storage.TablePosSnapshots, "position_snapshots"), accountID); got != days {
 				t.Fatalf("rebuild %d: want %d position snapshots, got %d", run, days, got)
 			}
-			if got := countRows(t, db, "portfolio_snapshots", accountID); got != days {
+			if got := countRows(t, db, table(db, storage.SchemaPortfolio, storage.TablePortSnapshots, "portfolio_snapshots"), accountID); got != days {
 				t.Fatalf("rebuild %d: want %d portfolio snapshots, got %d", run, days, got)
 			}
-			if got := countRows(t, db, "positions", accountID); got != 1 {
+			if got := countRows(t, db, table(db, storage.SchemaPortfolio, storage.TablePositions, "positions"), accountID); got != 1 {
 				t.Fatalf("rebuild %d: want 1 position, got %d", run, got)
 			}
 		}

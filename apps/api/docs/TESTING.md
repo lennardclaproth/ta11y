@@ -8,7 +8,7 @@ mocking frameworks. Tests fall into three tiers.
 | Tier | Tests | Location | Infrastructure |
 | --- | --- | --- | --- |
 | **Unit** | One package in isolation, collaborators replaced with hand-written fakes and the in-memory event bus. | Co-located `*_test.go` next to the code. | None. |
-| **Integration** | A feature/store against a **real, migrated database**. | `apps/api/test/` (`package integration`), behind the `integration` build tag. | SQLite, in-process (no Docker). Postgres when `TA11Y_TEST_POSTGRES_DSN` points at a server. |
+| **Integration** | A feature/store against a **real, migrated database**. | `apps/api/test/` (`package integration`), behind the `integration` build tag. | SQLite, in-process. Postgres 16 via Testcontainers (needs Docker), or `TA11Y_TEST_POSTGRES_DSN`. |
 | **End-to-end** | The **real server binary**, driven over HTTP. | `apps/api/test/`, same package and tag. | The built binary + a throwaway SQLite DB. No Docker. |
 
 **Unit tests live next to the package they exercise.** Integration and
@@ -32,14 +32,15 @@ Everything under `apps/api/test/` starts with the build constraint:
 
 ```sh
 make test              # unit only (fast, no infra) — the default
-make test-integration  # integration + e2e (real SQLite DB, real server binary)
+make test-integration  # integration + e2e (SQLite + Postgres container, real server binary)
 make test-all          # both
 ```
 
-`make test-integration` runs locally with no Docker, including on Windows
-(modernc.org/sqlite is pure Go). CI additionally runs with `-race`; the race
-detector needs a C toolchain, so it is left out of the local Make target to keep
-it dependency-free on Windows.
+`make test-integration` needs a running Docker daemon (Docker Desktop on
+Windows/macOS) for the Postgres subtests, unless `TA11Y_TEST_POSTGRES_DSN` is set;
+SQLite and end-to-end tests need no Docker (modernc.org/sqlite is pure Go). CI
+additionally runs with `-race`; the race detector needs a C toolchain, so it is
+left out of the local Make target to keep it dependency-free on Windows.
 
 ## Harnesses
 
@@ -61,24 +62,46 @@ func TestThing(t *testing.T) {
 }
 ```
 
-`eachDialect` runs **SQLite** always and **Postgres** when
-`TA11Y_TEST_POSTGRES_DSN` is set, so the same test body covers both dialects the
-store code branches on via `qualifyTable`:
+`eachDialect` runs **SQLite** and **Postgres** for every test body, so both
+dialects the store code branches on via `qualifyTable` are covered. The Postgres
+server comes from, in order:
 
-```sh
-make db-up   # or any reachable Postgres
-TA11Y_TEST_POSTGRES_DSN="postgres://admin:…@127.0.0.1:5432/postgres?sslmode=disable" \
-  go test -tags=integration ./test/...
-```
+1. `TA11Y_TEST_POSTGRES_DSN`, when set — any reachable server:
 
-The DSN takes the same URL form as the server's `database.connection_string`;
-the database it names only has to exist and allow `CREATE DATABASE`, because
-`newPostgresDB(t)` creates a throwaway database per test, migrates it with the
-embedded Postgres migrations, and drops it on cleanup — the Postgres mirror of
-what the SQLite temp file does. Without the variable the `postgres` subtest
-**skips with a reason** rather than vanishing, so a run that covered one dialect
-never reads as if it covered both. CI has no Postgres service yet, so that is
-what every run does today.
+   ```sh
+   TA11Y_TEST_POSTGRES_DSN="postgres://admin:…@127.0.0.1:5432/postgres?sslmode=disable" \
+     go test -tags=integration ./test/...
+   ```
+
+2. Otherwise a Testcontainers `postgres:16-alpine` container (production runs
+   Cloud SQL Postgres 16), started on first use and shared by the whole test
+   binary, terminated when the run ends (Ryuk reaps it if the run is killed).
+   Its port is published on `127.0.0.1` only, since it uses the module's default
+   credentials. Ryuk is left at Testcontainers defaults, which publish its
+   control port on all host interfaces for the length of the run.
+
+Either way `newPostgresDB(t, dsn)` creates a throwaway database per test, migrates it
+with the embedded Postgres migrations, and drops it on cleanup — the Postgres
+mirror of what the SQLite temp file does. The DSN takes the same URL form as the
+server's `database.connection_string`; the database it names only has to exist
+and allow `CREATE DATABASE`.
+
+If the variable is unset and the container cannot start (Docker not running),
+the `postgres` subtests **skip with the cause** — start Docker or set the
+variable — so a run that covered one dialect never reads as if it covered both.
+The start is attempted once per run, not per test. When **`CI`** is true
+(anything `strconv.ParseBool` accepts: `true`, `1`, `True`, …) they **fail** instead, so Postgres coverage cannot silently drop out of the pipeline.
+
+**Podman:** set `TESTCONTAINERS_RYUK_DISABLED=true`. Ryuk cannot create its
+container on Podman's network (`unable to find network with name or ID bridge`),
+so every `postgres` subtest would skip. Without Ryuk, the `TestMain` teardown
+still terminates the container, so a normal run leaves nothing behind; a killed
+run can leave it running — remove it with `docker rm -f <id>` or `podman rm -f <id>`.
+
+Raw SQL in a test (seeds, counts) must name tables per dialect, as the stores do:
+`table(db, storage.SchemaCashflow, storage.TableAccounts, "cashflow_accounts")`
+gives `cashflow.accounts` on Postgres and `cashflow_accounts` on SQLite. Prefer
+seeding through a store where one exists.
 
 Note: the harness uses a temp **file** DB, not `:memory:`. A `modernc/sqlite`
 `:memory:` database is per-connection, so migrations applied on one pooled
@@ -123,14 +146,7 @@ tests that consume them are written.
 
 ## Postgres (what is left)
 
-The storage tier is covered on both dialects, opt-in through
-`TA11Y_TEST_POSTGRES_DSN` (above). No new dependency: the harness uses the
-`lib/pq` driver and the goose provider the server already ships with, and
-provisioning the server itself stays outside the test run — `make db-up`
-locally, a service container in CI.
-
-Still open: **CI runs SQLite only**, so a dialect difference is caught by
-whoever sets the variable locally, not by the pipeline. Wiring a Postgres
-service into the workflow touches CI and needs approval. **End-to-end** tests
-are SQLite-only as well; covering them means pointing the spawned server's
-generated config at Postgres instead.
+The storage tier runs on both dialects, locally and in CI (the CI runner has
+Docker, so Testcontainers provides the server). **End-to-end** tests are still
+SQLite-only; covering them means pointing the spawned server's generated config
+at Postgres instead.

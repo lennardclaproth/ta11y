@@ -16,22 +16,30 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/pressly/goose/v3"
+	"github.com/testcontainers/testcontainers-go"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/lennardclaproth/ta11y/internal/storage"
 	"github.com/lennardclaproth/ta11y/migrations"
@@ -57,6 +65,7 @@ func TestMain(m *testing.M) {
 	buildDir = dir
 	code := m.Run()
 	_ = os.RemoveAll(dir)
+	terminatePostgresContainer()
 	os.Exit(code)
 }
 
@@ -300,12 +309,112 @@ func newSQLiteDB(t *testing.T) *storage.DB {
 	return db
 }
 
-// postgresDSNEnv names the environment variable that points the harness at a
-// Postgres server. It takes the same URL DSN as the server's
-// database.connection_string (and the Makefile's DATABASE_URL); the database it
-// names only has to exist and allow CREATE DATABASE, because every test gets a
-// throwaway database of its own.
+// table names a table for raw test SQL the way the stores do: schema-qualified on
+// Postgres, the flat name the SQLite migrations use otherwise.
+func table(db *storage.DB, schema, pgTable, sqliteTable string) string {
+	if db.DriverName() == string(storage.Sqlite) {
+		return sqliteTable
+	}
+	return schema + "." + pgTable
+}
+
+// postgresDSNEnv names the environment variable that points the harness at an
+// existing Postgres server instead of a container. It takes the same URL DSN as
+// the server's database.connection_string (and the Makefile's DATABASE_URL); the
+// database it names only has to exist and allow CREATE DATABASE, because every
+// test gets a throwaway database of its own.
 const postgresDSNEnv = "TA11Y_TEST_POSTGRES_DSN"
+
+// postgresImage matches the major version production runs on (Cloud SQL Postgres 16).
+const postgresImage = "postgres:16-alpine"
+
+// postgresContainerStartTimeout covers a first-run image pull as well as startup.
+const postgresContainerStartTimeout = 5 * time.Minute
+
+// postgresContainerStopTimeout bounds stopping and removing the container at the end of the run.
+const postgresContainerStopTimeout = time.Minute
+
+// The Testcontainers Postgres server shared by every test in the binary. It is
+// started on first use, so SQLite-only and end-to-end runs never touch Docker,
+// and a failed start is remembered rather than retried per test.
+var (
+	postgresOnce      sync.Once
+	postgresContainer *tcpostgres.PostgresContainer
+	postgresDSN       string
+	postgresErr       error
+)
+
+// postgresServerDSN returns the DSN of the Postgres server the run uses:
+// TA11Y_TEST_POSTGRES_DSN when set, otherwise the shared container. When the
+// container cannot start the test skips, or fails when CI is true so Postgres
+// coverage cannot silently disappear from the pipeline.
+func postgresServerDSN(t *testing.T) string {
+	t.Helper()
+	if dsn := os.Getenv(postgresDSNEnv); dsn != "" {
+		return dsn
+	}
+	postgresOnce.Do(startPostgresContainer)
+	if postgresErr != nil {
+		msg := fmt.Sprintf("Postgres SQL is not covered by this run: %v; start Docker or set %s", postgresErr, postgresDSNEnv)
+		if ci, _ := strconv.ParseBool(os.Getenv("CI")); ci {
+			t.Fatal(msg)
+		}
+		t.Skip(msg)
+	}
+	return postgresDSN
+}
+
+func startPostgresContainer() {
+	// Testcontainers panics instead of returning an error on some paths when no
+	// Docker host can be found.
+	defer func() {
+		if r := recover(); r != nil {
+			postgresErr = fmt.Errorf("start Postgres container: %v\n%s", r, debug.Stack())
+		}
+		if postgresErr == nil && postgresDSN == "" {
+			postgresErr = errors.New("start Postgres container: no DSN was produced")
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), postgresContainerStartTimeout)
+	defer cancel()
+
+	ctr, err := tcpostgres.Run(ctx, postgresImage,
+		tcpostgres.WithDatabase("postgres"),
+		tcpostgres.BasicWaitStrategies(),
+		// Publish on loopback only: the server runs with the module's default
+		// credentials, so it must not be reachable from the network.
+		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
+			hc.PortBindings = network.PortMap{
+				network.MustParsePort("5432/tcp"): {{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: "0"}},
+			}
+		}),
+	)
+	if ctr != nil {
+		postgresContainer = ctr
+	}
+	if err != nil {
+		postgresErr = fmt.Errorf("start Postgres container: %w", err)
+		return
+	}
+	postgresDSN, err = ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		postgresErr = fmt.Errorf("read Postgres container DSN: %w", err)
+	}
+}
+
+// terminatePostgresContainer stops the shared container, if one was started.
+// Ryuk reaps it as well when the binary dies before TestMain gets here.
+func terminatePostgresContainer() {
+	if postgresContainer == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), postgresContainerStopTimeout)
+	defer cancel()
+	if err := postgresContainer.Terminate(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "terminate Postgres container: %v\n", err)
+	}
+}
 
 // postgresDBSeq keeps the throwaway database names apart within one run.
 var postgresDBSeq atomic.Uint64
@@ -325,7 +434,7 @@ func newPostgresDB(t *testing.T, dsn string) *storage.DB {
 
 	admin, err := sqlx.Connect("postgres", dsn)
 	if err != nil {
-		t.Fatalf("connect to %s: %v", postgresDSNEnv, err)
+		t.Fatalf("connect to test Postgres server: %v", err)
 	}
 	if _, err := admin.Exec("CREATE DATABASE " + name); err != nil {
 		_ = admin.Close()
@@ -337,7 +446,7 @@ func newPostgresDB(t *testing.T, dsn string) *storage.DB {
 
 	u, err := url.Parse(dsn)
 	if err != nil {
-		t.Fatalf("parse %s: %v", postgresDSNEnv, err)
+		t.Fatalf("parse test Postgres DSN: %v", err)
 	}
 	u.Path = "/" + name
 	db := storage.NewDB(u.String(), storage.Postgres)
@@ -380,17 +489,13 @@ func dropTestDatabase(t *testing.T, dsn, name string) {
 
 // eachDialect runs fn as a subtest against every database dialect the
 // environment can provide. SQLite always runs (in-process, no infra). Postgres
-// runs when TA11Y_TEST_POSTGRES_DSN points at a server, and skips loudly when it
-// does not, so a run that covered one dialect never reads as if it covered both
-// (see docs/TESTING.md).
+// runs against TA11Y_TEST_POSTGRES_DSN or a Testcontainers server, and skips
+// loudly when neither is available, so a run that covered one dialect never
+// reads as if it covered both (see docs/TESTING.md).
 func eachDialect(t *testing.T, fn func(t *testing.T, db *storage.DB)) {
 	t.Helper()
 	t.Run("sqlite", func(t *testing.T) { fn(t, newSQLiteDB(t)) })
 	t.Run("postgres", func(t *testing.T) {
-		dsn := os.Getenv(postgresDSNEnv)
-		if dsn == "" {
-			t.Skipf("%s is not set; Postgres SQL is not covered by this run", postgresDSNEnv)
-		}
-		fn(t, newPostgresDB(t, dsn))
+		fn(t, newPostgresDB(t, postgresServerDSN(t)))
 	})
 }

@@ -22,12 +22,9 @@ func seedCashflowAccount(t *testing.T, db *storage.DB, email string) uuid.UUID {
 	accountID := seedAccount(t, db, email, email)
 
 	// The transactions table is FK-bound to the cashflow projection, which is normally
-	// created by the AccountCreated event handler. Inserted directly here so the test
-	// exercises the store rather than the event bus.
-	if _, err := db.ExecContext(t.Context(),
-		db.Rebind(`INSERT INTO cashflow_accounts (id, account_id, created_at, updated_at) VALUES (?, ?, ?, ?)`),
-		uuid.New(), accountID, time.Now().UTC(), time.Now().UTC(),
-	); err != nil {
+	// created by the AccountCreated event handler. Created through the store here so the
+	// test exercises the store rather than the event bus.
+	if err := storage.NewSQLXCashflowStore(db).CreateAccount(t.Context(), cashflow.NewAccount(accountID)); err != nil {
 		t.Fatalf("create cashflow projection: %v", err)
 	}
 	return accountID
