@@ -37,6 +37,7 @@ classDiagram
         +CreateListing(ctx, symbol, name, source, opts) Listing
         +UpdateListingFields(ctx, id, fields...) Listing
         +CreateEODs(ctx, listingID, symbol, inputs) CreateEODsResult
+        +RefreshEOD(ctx, listingID) error
     }
     class Queries {
         -QueryStore qs
@@ -47,6 +48,7 @@ classDiagram
         +ListListings(ctx) Listing[]
         +SearchListings(ctx, q, limit, offset) Listing[]
         +GetEODByListing(ctx, listingID, from, to, limit, offset, sort) EODResult
+        +StoredEODByListing(ctx, listingID, from, to, limit, offset, sort) EODResult
     }
     class Syncer {
         -SyncStore ss
@@ -116,6 +118,8 @@ erDiagram
         uuid provider FK "nullable"
         bool active
         bool syncing
+        timestamp sync_started_at "nullable"
+        timestamp sync_failed_at "nullable"
         bool should_accumulate
         date accumulated_start "nullable"
         date accumulated_end "nullable"
@@ -165,6 +169,8 @@ stateDiagram-v2
     [*] --> Stale : listing created (should_accumulate = true)
     Stale --> Syncing : SyncEOD acquires lock (syncing = true)
     Syncing --> Fresh : EOD fetched, accumulated range set, lock released
+    Syncing --> Stale : fetch or insert failed, range kept, sync_failed_at set, lock released
+    Syncing --> Syncing : lock older than SyncLockStaleAfter taken over by the next sync
     Fresh --> Stale : accumulated_end older than latest business date
     note right of Syncing
         Manual-provider listings never enter Syncing;
@@ -220,7 +226,10 @@ else 500.
 
 - **Provider mode gates everything.** `CreateListing` only triggers a sync for non-manual
   sources. `GetEODByListing` skips sync for manual providers or in-flight syncs and otherwise
-  triggers one when data is stale. Manual EOD uploads require both `Source.IsManualIngestion()`
+  triggers one when data is stale. `StoredEODByListing` never syncs (safe inside a database
+  transaction); `Commands.RefreshEOD` syncs a stale listing and returns the failure instead of
+  swallowing it. Neither sync may run inside a transaction: the lock release uses its own
+  connection. Manual EOD uploads require both `Source.IsManualIngestion()`
   and `Provider.IsManualIngestion()` (BrandNewDay + a `MANUAL` provider).
 - **Listing search** is a case-insensitive `LIKE` over symbol/name/ISIN with a server-clamped
   limit (≤100, default 25), ordered `symbol, id` (fixed — not configurable).
@@ -229,6 +238,17 @@ else 500.
   remaining/used) and deducts tokens per fetch (ceiling division by page size).
 - **Dedup.** EOD is deduped at the unique `(listing_id, date)` constraint; `Imported` =
   rows inserted, `Duplicates` = the remainder.
+- **A failed sync does not advance the accumulated range.** A provider error ends the fetch
+  stream and an insert error drops a day, so `SyncEOD` leaves `accumulated_*` and
+  `should_accumulate` as they were and sets `sync_failed_at`; a successful sync clears it.
+  Rows already inserted stay and are skipped as duplicates on the retry.
+- **Retry cooldown.** Neither the read-time sync nor `RefreshEOD` syncs a listing within
+  `SyncRetryCooldown` (1 hour) of `sync_failed_at`, so a rejected key or a rate limit does
+  not spend quota on every read.
+- **Stale sync locks.** `TryAcquireSyncLock` stamps `sync_started_at` and also takes a lock
+  older than `SyncLockStaleAfter` (10 minutes) or without a start time, so a sync killed
+  mid-flight cannot leave a listing syncing forever; reads honour only a fresh lock. It is a
+  separate column because every sync attempt touches `updated_at` just before the lock.
 
 ## Events
 

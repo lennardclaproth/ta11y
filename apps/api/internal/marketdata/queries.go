@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/lennardclaproth/ta11y/internal/date"
 	"github.com/lennardclaproth/ta11y/internal/sorting"
 )
 
@@ -187,7 +186,9 @@ func (q *Queries) GetEODByListing(
 
 	// If the listing is currently syncing it means that there is already a sync in progress.
 	// In this case we can just fetch the existing data from the database, we don't need to trigger another sync.
-	if ls.Syncing {
+	// A stale lock is not honoured, so the sync below can take it over.
+	now := time.Now()
+	if ls.syncLockHeld(now) {
 		res, err = getEODResult(
 			ctx,
 			ls,
@@ -206,8 +207,10 @@ func (q *Queries) GetEODByListing(
 	}
 	// If the accumulated end date is nil or before the day before the current data, it means the data is not
 	// up to date, so we should trigger a sync to fetch the latest data.
-	targetEnd := date.LatestBusinessDate(time.Now(), time.Local)
-	if ls.AccumulatedEnd == nil || date.DateOnly(*ls.AccumulatedEnd, time.Local).Before(targetEnd) {
+	msg := "Sync triggered; data may be stale until sync is complete"
+	if ls.eodBehind(now) && ls.syncCoolingDown(now) {
+		msg = "Data may be stale, the last sync failed and is retried later"
+	} else if ls.eodBehind(now) {
 		err := q.qs.ShouldAccumulate(ctx, ls.ID, true)
 		if err != nil {
 			return nil, fmt.Errorf("get eod by listing: %w: %w", ErrShouldAccumulateFailed, err)
@@ -229,11 +232,39 @@ func (q *Queries) GetEODByListing(
 		&limit,
 		&offset,
 		sortOrder,
-		"Sync triggered; data may be stale until sync is complete",
+		msg,
 		q.qs,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("handlers: GetByListing failed to get EOD result: %w", err)
+	}
+	return res, nil
+}
+
+// StoredEODByListing returns the end-of-day rows already stored for a listing. Unlike
+// GetEODByListing it never triggers a provider sync, so it is safe inside a database
+// transaction: the sync's lock bookkeeping would otherwise run on the transaction's
+// connection and be committed with it.
+func (q *Queries) StoredEODByListing(
+	ctx context.Context,
+	listingID uuid.UUID,
+	from, to *time.Time,
+	limit, offset int,
+	sortOrder sorting.Direction,
+) (*EODResult, error) {
+	ls, err := q.qs.Get(ctx, listingID)
+	if err != nil {
+		return nil, fmt.Errorf("stored eod by listing: failed to get listing: %w", err)
+	}
+	if ls == nil {
+		return nil, fmt.Errorf("stored eod by listing: %w", ErrListingNotFound)
+	}
+	if !ls.Active {
+		return nil, fmt.Errorf("stored eod by listing: listing with symbol %s is not active", ls.Symbol)
+	}
+	res, err := getEODResult(ctx, ls, from, to, &limit, &offset, sortOrder, "Stored data; no sync triggered", q.qs)
+	if err != nil {
+		return nil, fmt.Errorf("stored eod by listing: %w", err)
 	}
 	return res, nil
 }

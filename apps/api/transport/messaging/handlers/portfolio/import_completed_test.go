@@ -28,7 +28,7 @@ func (l *recordingLocker) ReleaseBuildLock(_ context.Context, _ uuid.UUID) error
 
 func TestImportCompletedTriggersRebuildForPortfolioImports(t *testing.T) {
 	locker := &recordingLocker{}
-	builder := portfolio.NewBuilder(nil, nil, nil, nil, locker, nil)
+	builder := portfolio.NewBuilder(nil, nil, nil, nil, nil, locker, nil, nil)
 	handler := NewImportCompletedHandler(builder, nil)
 
 	accID := uuid.New()
@@ -48,7 +48,7 @@ func TestImportCompletedTriggersRebuildForPortfolioImports(t *testing.T) {
 
 func TestImportCompletedIgnoresNonPortfolioImports(t *testing.T) {
 	locker := &recordingLocker{}
-	builder := portfolio.NewBuilder(nil, nil, nil, nil, locker, nil)
+	builder := portfolio.NewBuilder(nil, nil, nil, nil, nil, locker, nil, nil)
 	handler := NewImportCompletedHandler(builder, nil)
 
 	accID := uuid.New()

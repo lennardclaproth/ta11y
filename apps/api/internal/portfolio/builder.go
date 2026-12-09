@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lennardclaproth/ta11y/internal/date"
 	"github.com/lennardclaproth/ta11y/internal/eventbus"
+	"github.com/lennardclaproth/ta11y/internal/logging"
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
 	"github.com/lennardclaproth/ta11y/internal/sorting"
 
@@ -19,11 +20,13 @@ import (
 
 type Builder struct {
 	mdq *marketdata.Queries
+	mdc *marketdata.Commands
 	pfs PortfolioStore
 	pss PositionStore
 	ts  TransactionStore
 	lk  Locker
 	bus eventbus.Bus
+	log logging.Logger
 }
 
 type PositionStore interface {
@@ -51,22 +54,27 @@ type Locker interface {
 }
 
 // NewBuilder constructs a portfolio Builder. The bus may be nil, in which case
-// Rebuilt events are not published.
+// Rebuilt events are not published; the logger may be nil, in which case a failed
+// price refresh before a rebuild goes unreported.
 func NewBuilder(
 	mdq *marketdata.Queries,
+	mdc *marketdata.Commands,
 	pfs PortfolioStore,
 	pss PositionStore,
 	ts TransactionStore,
 	lk Locker,
 	bus eventbus.Bus,
+	log logging.Logger,
 ) *Builder {
 	return &Builder{
 		mdq: mdq,
+		mdc: mdc,
 		pfs: pfs,
 		pss: pss,
 		ts:  ts,
 		lk:  lk,
 		bus: bus,
+		log: log,
 	}
 }
 
@@ -110,8 +118,9 @@ func (b *Builder) buildPositionSnapshots(
 	if err != nil {
 		return nil, fmt.Errorf("build position snapshots: get transactions: %w", err)
 	}
-	// Get historical market data for the listing from the position open date to today
-	eods, err := b.mdq.GetEODByListing(ctx, *pos.ListingID, &startDate, nil, 0, 0, sorting.ASC)
+	// Get historical market data for the listing from the position open date to today. This runs
+	// inside the rebuild transaction, so it only reads what refreshPrices stored beforehand.
+	eods, err := b.mdq.StoredEODByListing(ctx, *pos.ListingID, &startDate, nil, 0, 0, sorting.ASC)
 	if err != nil {
 		return nil, fmt.Errorf("build position snapshots: get eods: %w", err)
 	}
@@ -344,6 +353,8 @@ func (b *Builder) Build(ctx context.Context, accID uuid.UUID) (err error) {
 		}
 	}()
 
+	b.refreshPrices(ctx, accID)
+
 	// The rebuild replaces the account's positions and snapshots wholesale, so it runs as
 	// one transaction: readers keep the previous result until it commits, and a rebuild
 	// that fails or is cut short leaves that result in place instead of a half-built one.
@@ -362,6 +373,44 @@ func (b *Builder) Build(ctx context.Context, accID uuid.UUID) (err error) {
 	}
 	b.publishRebuilt(ctx, accID)
 	return nil
+}
+
+// refreshPrices syncs the price history of every listing the account's transactions
+// resolve to, matched by the same identity buildPositions uses. It runs before the
+// rebuild transaction opens because a sync takes and releases a lock on the listing
+// row: inside the transaction the release waits on the transaction's own row lock and
+// the listing is committed as permanently syncing. It is best effort -- a failed
+// refresh leaves the rebuild to price from what is already stored.
+func (b *Builder) refreshPrices(ctx context.Context, accID uuid.UUID) {
+	if b.mdc == nil {
+		return
+	}
+	ts, err := b.ts.TransactionsForAccount(ctx, accID, "ASC")
+	if err != nil {
+		b.warn(ctx, "portfolio build: prices not refreshed, failed to load transactions", "account_id", accID, "error", err)
+		return
+	}
+	refreshed := make(map[uuid.UUID]struct{})
+	for _, inst := range collectInstruments(ts) {
+		listing, err := b.mdq.ListingByIdentity(ctx, normalizedID(inst.isin), normalizedID(inst.symbol))
+		if err != nil || listing == nil {
+			continue
+		}
+		if _, done := refreshed[listing.ID]; done {
+			continue
+		}
+		refreshed[listing.ID] = struct{}{}
+		if err := b.mdc.RefreshEOD(ctx, listing.ID); err != nil {
+			b.warn(ctx, "portfolio build: price refresh failed, rebuilding from stored prices",
+				"account_id", accID, "listing_id", listing.ID, "error", err)
+		}
+	}
+}
+
+func (b *Builder) warn(ctx context.Context, msg string, fields ...any) {
+	if b.log != nil {
+		b.log.Warn(ctx, msg, fields...)
+	}
 }
 
 // rebuild clears and recomputes the account's positions and snapshots. It reports false

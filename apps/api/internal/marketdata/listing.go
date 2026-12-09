@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lennardclaproth/ta11y/internal/date"
 	"github.com/lennardclaproth/ta11y/internal/money"
 )
 
@@ -32,6 +33,12 @@ type Listing struct {
 	ProviderID       *uuid.UUID `db:"provider"`
 	Provider         Provider
 	Currency         *money.Currency `db:"currency"`
+	// SyncStartedAt is when the current sync lock was taken; a lock older than
+	// SyncLockStaleAfter is taken over by the next sync.
+	SyncStartedAt *time.Time `db:"sync_started_at"`
+	// SyncFailedAt is when the last sync failed, cleared by the next successful one. No
+	// sync is attempted within SyncRetryCooldown of it.
+	SyncFailedAt *time.Time `db:"sync_failed_at"`
 }
 
 // MissingField labels listing metadata fields that are currently absent.
@@ -86,6 +93,26 @@ func (s Source) IsValid() bool {
 	default:
 		return false
 	}
+}
+
+// eodBehind reports whether the listing's accumulated end-of-day range stops short of
+// the latest completed business day, i.e. whether a sync would fetch anything new.
+func (l *Listing) eodBehind(now time.Time) bool {
+	targetEnd := date.LatestBusinessDate(now, time.Local)
+	return l.AccumulatedEnd == nil || date.DateOnly(*l.AccumulatedEnd, time.Local).Before(targetEnd)
+}
+
+// syncLockHeld reports whether another sync holds the listing's lock. A lock older than
+// SyncLockStaleAfter, or one with no start time, belongs to a sync that died and is not
+// honoured: the next sync takes it over.
+func (l *Listing) syncLockHeld(now time.Time) bool {
+	return l.Syncing && l.SyncStartedAt != nil && now.Sub(*l.SyncStartedAt) < SyncLockStaleAfter
+}
+
+// syncCoolingDown reports whether the listing's last sync failed less than
+// SyncRetryCooldown ago, in which case the provider is not asked again yet.
+func (l *Listing) syncCoolingDown(now time.Time) bool {
+	return l.SyncFailedAt != nil && now.Sub(*l.SyncFailedAt) < SyncRetryCooldown
 }
 
 // IsManualIngestion returns true if the source is a manual ingestion provider,

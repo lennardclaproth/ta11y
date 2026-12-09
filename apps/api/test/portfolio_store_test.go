@@ -264,7 +264,7 @@ func TestPortfolioRebuildWritesTheWholeHistory(t *testing.T) {
 			t.Fatalf("create transaction: %v", err)
 		}
 
-		builder := portfolio.NewBuilder(marketdata.NewQueries(mdStore, nil), store, store, store, store, nil)
+		builder := portfolio.NewBuilder(marketdata.NewQueries(mdStore, nil), nil, store, store, store, store, nil, nil)
 		for run := 1; run <= 2; run++ {
 			if err := builder.Build(ctx, accountID); err != nil {
 				t.Fatalf("rebuild %d: %v", run, err)
