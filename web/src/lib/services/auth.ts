@@ -123,7 +123,10 @@ export function returnPath(raw: string | null): string | null {
 	} catch {
 		return null;
 	}
-	if (url.origin !== window.location.origin || url.pathname === '/login') return null;
+	// Dot segments are resolved by the parser, so `/..//host` comes out as `//host`: a
+	// protocol-relative URL, refused like any other way off the app.
+	if (url.origin !== window.location.origin || url.pathname.startsWith('//')) return null;
+	if (url.pathname === '/login') return null;
 	return url.pathname + url.search + url.hash;
 }
 
