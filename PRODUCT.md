@@ -15,7 +15,7 @@ ta11y (said "tally") is a personal ledger for cashflow, assets and investments. 
 ## Positioning
 - Full asset and wealth growth tracking: every asset class, from savings and property to crypto and the portfolio, adds up to one net worth over time, with worth separated from what was paid in.
 - Cashflow, portfolio and net worth in one ledger: the same imported statements feed spending analysis, investment performance (time-weighted return, profit, dividends, costs) and net worth.
-- AI works on your ledger: Claude or ChatGPT connect through the MCP connector and tag transactions, set goal purposes and write ignore rules, with the person's consent, scoped to cashflow, revocable.
+- AI works on your ledger: Claude or ChatGPT connect through the MCP connector and tag transactions, set goal purposes and write ignore rules, and read the portfolio, with the person's consent, revocable.
 
 ## Operating Context
 Monthly ritual: download a CSV from the bank or broker, import it, tag and review. Supported imports: ING (bank and credit card), N26, DEGIRO (cashflow and portfolio), BrandNewDay (end-of-day prices). Amounts are in euro. Sign-in through OpenID Connect (Google first); no passwords.
@@ -24,7 +24,7 @@ Monthly ritual: download a CSV from the bank or broker, import it, tag and revie
 - Cashflow: search, filter, tag (by row, selection or filter), ignore; monthly and per-tag analytics; ignore rules; recurring items; monthly wealth goal.
 - Portfolio: positions, snapshots, time-weighted return, P&L, dividends, costs, share splits, background rebuilds from trades and daily prices.
 - Assets: user-defined classes and items, daily-priced holdings (crypto), net worth snapshots, worth vs paid in per class.
-- MCP connector for AI apps (cashflow only; nothing portfolio, import or admin; nothing deleted).
+- MCP connector for AI apps (changes cashflow only; reads the portfolio; no import or admin; nothing deleted).
 - Undecided: when and how public sign-up opens; pricing; hosting model for public users.
 
 ## Brand Commitments

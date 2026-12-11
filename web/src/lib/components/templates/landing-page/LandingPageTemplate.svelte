@@ -280,8 +280,9 @@
 					</h2>
 					<p class="max-w-lg text-[1.0625rem] leading-relaxed">
 						Connect Claude or ChatGPT to ta11y and let it do the tagging. It asks your consent
-						first, works only on your cashflow, reuses your tags and never deletes anything. Every
-						tag it sets says which app set it, and you disconnect it at once.
+						first, changes only your cashflow, reads your portfolio without touching it, reuses your
+						tags and never deletes anything. Every tag it sets says which app set it, and you
+						disconnect it at once.
 					</p>
 				</div>
 				<figure class="m-0 min-w-0 flex-1 basis-[30rem] border-t border-slate-600">
