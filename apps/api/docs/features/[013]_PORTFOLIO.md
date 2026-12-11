@@ -45,6 +45,8 @@ classDiagram
         +PositionsForAccount(ctx, accID, includeClosed) PositionWithLatestSnapshot[]
     }
     class Builder {
+        -marketdata.Queries mdq
+        -marketdata.Commands mdc
         -PortfolioStore pfs
         -PositionStore pss
         -TransactionStore ts
@@ -229,9 +231,10 @@ sequenceDiagram
     alt not acquired
         ST-->>BLD: false → ErrBuildInProgress
     else acquired
+        BLD->>MD: RefreshEOD per traded listing (marketdata.Commands, best effort)
         BLD->>ST: Clean(account)
         BLD->>ST: replay transactions → positions
-        BLD->>MD: EOD prices (close/open) per day
+        BLD->>MD: StoredEODByListing — stored prices only, no sync
         BLD->>ST: write position snapshots (per position/day)
         BLD->>ST: aggregate → portfolio snapshots (per day)
         BLD->>BUS: Publish(portfolio.rebuilt {AccID})
@@ -287,6 +290,14 @@ succeeded in either case.
   place. Zero position snapshots ⇒ the cleared state is committed and `ErrPortfolioNoSnapshots`
   returned. The lock is taken outside the transaction and always released (fresh background
   context) even on cancellation.
+- **Prices are refreshed before the transaction, never inside it.** A sync takes and releases
+  a lock on the listing row; inside the rebuild transaction the release (on its own
+  connection) waited on the transaction's row lock, and the listing was committed as
+  permanently syncing. So the builder first resolves the listings of the account's
+  instruments (`collectInstruments` + `ListingByIdentity`, the same match positions use) and
+  calls `marketdata.Commands.RefreshEOD` for each; a failure is logged with the listing id and
+  does not fail the rebuild. Inside the transaction it reads with
+  `marketdata.Queries.StoredEODByListing`, which never syncs.
 - **Listing linking runs on every rebuild**, so a listing added after an import links the
   transactions that were already there. The match is `marketdata.Queries.ListingByIdentity`:
   the exact ISIN, or the exact symbol when the instrument has no ISIN. A present-but-unknown

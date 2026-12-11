@@ -227,40 +227,63 @@ func (s *SQLXMarketDataStore) ShouldAccumulate(ctx context.Context, lsID uuid.UU
 	return err
 }
 
-// SetAccumulatedRange records the accumulated EOD window and clears the accumulate flag.
+// SetAccumulatedRange records a successful sync: the accumulated EOD window, a cleared
+// accumulate flag and no sync failure.
 func (s *SQLXMarketDataStore) SetAccumulatedRange(ctx context.Context, id uuid.UUID, from, to *time.Time) error {
 	query := s.db.Rebind(fmt.Sprintf(`
 		UPDATE %s
-		SET accumulated_start = ?, accumulated_end = ?, should_accumulate = ?, updated_at = ?
+		SET accumulated_start = ?, accumulated_end = ?, should_accumulate = ?, sync_failed_at = NULL, updated_at = ?
 		WHERE id = ?
 	`, s.listingsTable))
 	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, from, to, false, time.Now().UTC(), id)
 	return err
 }
 
+// MarkSyncFailed records when a listing's sync failed, leaving its accumulated range as it was.
+func (s *SQLXMarketDataStore) MarkSyncFailed(ctx context.Context, id uuid.UUID, at time.Time) error {
+	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET sync_failed_at = ?, updated_at = ? WHERE id = ?`, s.listingsTable))
+	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, at.UTC(), time.Now().UTC(), id)
+	return err
+}
+
 // TryAcquireSyncLock atomically claims the sync lock for an accumulating listing,
-// returning true when the lock was acquired.
-func (s *SQLXMarketDataStore) TryAcquireSyncLock(ctx context.Context, id uuid.UUID) (bool, error) {
+// returning true when the lock was acquired. A lock taken more than
+// marketdata.SyncLockStaleAfter ago, or with no start time, belongs to a sync that died
+// without releasing it and is taken over.
+//
+// The returned time is truncated to the column's microsecond precision, so it matches
+// the stored value exactly when ReleaseSyncLock compares them.
+func (s *SQLXMarketDataStore) TryAcquireSyncLock(ctx context.Context, id uuid.UUID) (time.Time, bool, error) {
 	query := s.db.Rebind(fmt.Sprintf(`
 		UPDATE %s
-		SET syncing = ?, updated_at = ?
-		WHERE id = ? AND syncing = ? AND should_accumulate = ?
+		SET syncing = ?, sync_started_at = ?, updated_at = ?
+		WHERE id = ? AND should_accumulate = ?
+		  AND (syncing = ? OR sync_started_at IS NULL OR sync_started_at < ?)
 	`, s.listingsTable))
-	res, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, true, time.Now().UTC(), id, false, true)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	res, err := s.db.GetExecutor(ctx).ExecContext(ctx, query,
+		true, now, now, id, true, false, now.Add(-marketdata.SyncLockStaleAfter))
 	if err != nil {
-		return false, err
+		return time.Time{}, false, err
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return time.Time{}, false, err
 	}
-	return n == 1, nil
+	if n != 1 {
+		return time.Time{}, false, nil
+	}
+	return now, true, nil
 }
 
-// ReleaseSyncLock clears the sync lock for a listing.
-func (s *SQLXMarketDataStore) ReleaseSyncLock(ctx context.Context, id uuid.UUID) error {
-	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET syncing = ?, updated_at = ? WHERE id = ?`, s.listingsTable))
-	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, false, time.Now().UTC(), id)
+// ReleaseSyncLock clears the sync lock taken at lockedAt. A sync that outlived
+// SyncLockStaleAfter has had its lock taken over; matching on the start time keeps
+// it from releasing the lock of the sync that took over.
+func (s *SQLXMarketDataStore) ReleaseSyncLock(ctx context.Context, id uuid.UUID, lockedAt time.Time) error {
+	query := s.db.Rebind(fmt.Sprintf(
+		`UPDATE %s SET syncing = ?, sync_started_at = NULL, updated_at = ? WHERE id = ? AND sync_started_at = ?`,
+		s.listingsTable))
+	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, false, time.Now().UTC(), id, lockedAt)
 	return err
 }
 

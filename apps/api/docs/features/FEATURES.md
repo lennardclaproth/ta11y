@@ -219,7 +219,9 @@ Because a backdated or moved trade lands elsewhere in the stream a rebuild reads
 write asks for one itself. It answers without waiting: the rebuild runs in the background,
 one per account at a time with later requests folded into a single follow-up, and the page
 refreshes on the `portfolio.rebuilt` event. A rebuild runs as one database transaction, so
-the previous result stays visible until the new one is complete.
+the previous result stays visible until the new one is complete. Prices of the traded
+listings are refreshed just before that transaction opens; a refresh that fails is logged
+and the rebuild prices from what is already stored.
 
 Rebuilds account for share splits. A split changes the share count without changing the
 money invested, so it is replayed as an event in the same chronological stream as the
@@ -359,7 +361,9 @@ counted server-side but never surfaced.
 ### Provider support
 The API supports both API-based market-data providers (MarketStack, Alpha Vantage) and a
 manual provider; the configured provider mode controls listing synchronization and whether
-manual EOD uploads are allowed.
+manual EOD uploads are allowed. A sync that fails (a rejected key, a rate limit, a price
+that could not be stored) keeps the listing's accumulated range and is retried after an
+hour's cooldown; a sync lock left behind by a sync that died is taken over after 10 minutes.
 
 ### Provider credentials
 **Credentials** (admin) lists each provider key with its base URL and request quota, and lets

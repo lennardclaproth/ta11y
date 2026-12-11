@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,7 @@ type CommandStore interface {
 	CountPortfolioUsage(ctx context.Context, lsID uuid.UUID) (int, error)
 	CreateEODs(ctx context.Context, eods []*EOD) (int, error)
 	CreateProvider(ctx context.Context, provider *Provider) error
+	ShouldAccumulate(ctx context.Context, lsID uuid.UUID, val bool) error
 }
 
 // Commands exposes market-data write-side use cases.
@@ -88,6 +90,44 @@ func (c *Commands) CreateListing(
 	// asked for and it has already succeeded, so a provider hiccup must not fail it.
 	_, _ = c.s.SyncEOD(ctx, listing.ID, nil, nil)
 	return listing, nil
+}
+
+// RefreshEOD brings a stale listing's stored end-of-day series up to the latest
+// completed business day. A manual-ingestion or inactive listing, one that is already
+// current, one another sync is busy with, and one whose last sync failed within
+// SyncRetryCooldown are left alone. Unlike the best-effort refresh on read, a failed
+// sync is returned so the caller can report it.
+//
+// It must not run inside a database transaction: the sync lock is released on a
+// separate connection, which would wait on the transaction's row lock and leave the
+// listing marked as syncing once the transaction commits.
+func (c *Commands) RefreshEOD(ctx context.Context, listingID uuid.UUID) error {
+	ls, err := c.cs.Get(ctx, listingID)
+	if err != nil {
+		return fmt.Errorf("refresh eod: failed to get listing: %w", err)
+	}
+	if ls == nil {
+		return fmt.Errorf("refresh eod: %w", ErrListingNotFound)
+	}
+	now := time.Now()
+	if !ls.Active || ls.Provider.IsManualIngestion() || ls.syncLockHeld(now) || !ls.eodBehind(now) ||
+		ls.syncCoolingDown(now) || c.s == nil {
+		return nil
+	}
+	if err := c.cs.ShouldAccumulate(ctx, ls.ID, true); err != nil {
+		return fmt.Errorf("refresh eod: %w: %w", ErrShouldAccumulateFailed, err)
+	}
+	result, err := c.s.SyncEOD(ctx, ls.ID, nil, nil)
+	if errors.Is(err, ErrSyncInProgress) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("refresh eod: %w", err)
+	}
+	if err := errors.Join(slices.Concat(result.FetchErrors, result.InsertErrors, []error{result.AccumError})...); err != nil {
+		return fmt.Errorf("refresh eod: %w", err)
+	}
+	return nil
 }
 
 // UpdateListingFields updates only the provided listing fields.
