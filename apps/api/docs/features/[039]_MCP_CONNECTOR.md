@@ -35,8 +35,9 @@ Four tables in the `account` schema (migration `20261211120000_mcp_connector.sql
    metadata (RFC 8414, also served as `openid-configuration`, path-suffixed variants included).
 3. It registers itself (RFC 7591): public clients only (`token_endpoint_auth_method=none`); every
    redirect URI must be `https` or loopback `http` (a loopback one matches on any port).
-   Registration is capped at 60 per hour server-wide (429 beyond that); the cap is global because
-   behind Cloud Run neither the remote address nor `X-Forwarded-For` identifies a caller.
+   Registration is capped at 10 per hour per caller and 300 per hour server-wide (429 beyond
+   that). The caller is the last `X-Forwarded-For` entry (the one the nearest proxy appends), or
+   the connection's address without a proxy.
 4. `GET /oauth/authorize` checks client, redirect URI, `response_type=code`, PKCE `S256`, scopes and
    `resource`. A bad client or redirect URI is answered on the spot; any other error goes back to
    the client's redirect. A valid request is forwarded to the web app's `/connect`.
@@ -111,7 +112,9 @@ known. With `server.web_dir` set the URL defaults to `auth.frontend_url` + `/api
 
 - Export/import ([037]) carries the tag source and the app's name, not its client id.
 - Disconnecting an app does not undo the tags it set; there is no per-batch undo.
-- Registration is open; the only limit is the global hourly cap.
+- Registration is open; the only limits are the hourly caps. Not verified on Cloud Run: if its
+  front end does not append the caller's address last to `X-Forwarded-For`, every caller shares
+  one key and the per-caller cap acts as a 10-per-hour global cap.
 - `openid-configuration` serves the RFC 8414 document: ta11y issues no ID tokens, so the
   OIDC-only fields are absent. MCP clients try `oauth-authorization-server` first.
 - No `frame-ancestors` header in development, where Vite serves the web app.

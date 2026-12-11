@@ -204,15 +204,17 @@ func (c *Commands) revokeReplayedCode(ctx context.Context, hash string, clientID
 	if code == nil || code.ClientID != clientID {
 		return nil
 	}
-	grantID := ""
-	if code.GrantID != nil {
-		grantID = code.GrantID.String()
-		if _, err := c.cs.RevokeGrant(ctx, code.AccountID, *code.GrantID, time.Now().UTC()); err != nil {
-			return fmt.Errorf("connector: revoke grant after code replay: %w", err)
-		}
+	if code.GrantID == nil {
+		// Burned without producing a grant: a refused attempt, or a disconnect.
+		c.log.Warn(ctx, "connector: used authorization code presented again; it produced no grant",
+			"client_id", clientID.String(), "account_id", code.AccountID.String())
+		return nil
+	}
+	if _, err := c.cs.RevokeGrant(ctx, code.AccountID, *code.GrantID, time.Now().UTC()); err != nil {
+		return fmt.Errorf("connector: revoke grant after code replay: %w", err)
 	}
 	c.log.Warn(ctx, "connector: authorization code presented again; its grant was revoked",
-		"client_id", clientID.String(), "account_id", code.AccountID.String(), "grant_id", grantID)
+		"client_id", clientID.String(), "account_id", code.AccountID.String(), "grant_id", code.GrantID.String())
 	return nil
 }
 

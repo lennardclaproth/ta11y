@@ -23,10 +23,13 @@
 				window.location.assign(signInHref());
 				return;
 			}
-			// A fresh sign-in lands on the root; go on to the page it was started from.
-			if (accountStore.hasAccount && page.url.pathname === '/') {
+			// A fresh sign-in lands on the app's start page, wherever that redirects to; go on
+			// to the page the sign-in was started from.
+			if (accountStore.hasAccount) {
 				const back = takeReturnPath();
-				if (back && back !== '/') void goto(back, { replaceState: true });
+				if (back && back !== page.url.pathname + page.url.search) {
+					void goto(back, { replaceState: true });
+				}
 			}
 		});
 	});

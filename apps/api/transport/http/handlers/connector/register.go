@@ -2,8 +2,10 @@ package connector
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -15,44 +17,69 @@ import (
 const (
 	// maxRegistrationBytes bounds a registration body; real ones are a few hundred bytes.
 	maxRegistrationBytes = 64 << 10
-	// registrationsPerWindow caps registrations server-wide per registrationWindow. A
-	// client registers once per install, so a handful of people stay far below it, while
-	// a flood of bogus registrations is cut off. It is global rather than per address:
-	// behind Cloud Run's front end the remote address is not the caller's, and
-	// X-Forwarded-For is whatever the caller says.
-	registrationsPerWindow = 60
+	// registrationsPerCaller caps one caller's registrations per registrationWindow. A
+	// client registers once per install, so a person stays far below it, and one caller
+	// flooding registration no longer locks everyone else out.
+	registrationsPerCaller = 10
+	// registrationsPerWindow caps registrations server-wide per registrationWindow. It
+	// bounds how fast the clients table can grow when callers spread over many addresses.
+	registrationsPerWindow = 300
 	registrationWindow     = time.Hour
 )
 
-// windowLimiter allows up to limit events per fixed window.
+// windowLimiter allows up to perKey events per key, and up to total events overall, per
+// fixed window. Keys are only tracked for events within the total, so memory stays bounded.
 type windowLimiter struct {
 	mu      sync.Mutex
-	limit   int
+	perKey  int
+	total   int
 	window  time.Duration
 	start   time.Time
+	counts  map[string]int
 	count   int
 	nowFunc func() time.Time
 }
 
-func newWindowLimiter(limit int, window time.Duration) *windowLimiter {
-	return &windowLimiter{limit: limit, window: window, nowFunc: time.Now}
+func newWindowLimiter(perKey, total int, window time.Duration) *windowLimiter {
+	return &windowLimiter{perKey: perKey, total: total, window: window, counts: map[string]int{}, nowFunc: time.Now}
 }
 
-// allow records an event and reports whether it is within the limit, and otherwise how
-// long until the window resets.
-func (l *windowLimiter) allow() (bool, time.Duration) {
+// allow records an event for key and reports whether it is within both limits, and
+// otherwise how long until the window resets.
+func (l *windowLimiter) allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.nowFunc()
 	if now.Sub(l.start) >= l.window {
 		l.start = now
 		l.count = 0
+		clear(l.counts)
 	}
-	if l.count >= l.limit {
+	if l.count >= l.total || l.counts[key] >= l.perKey {
 		return false, l.window - now.Sub(l.start)
 	}
 	l.count++
+	l.counts[key]++
 	return true, 0
+}
+
+// callerKey identifies who is registering: the address the nearest proxy saw, which it
+// appends last to X-Forwarded-For, or the connection's own address without a proxy.
+// Earlier X-Forwarded-For entries come from the caller and are not used.
+func callerKey(r *http.Request) string {
+	if forwarded := r.Header.Values("X-Forwarded-For"); len(forwarded) > 0 {
+		last := forwarded[len(forwarded)-1]
+		if i := strings.LastIndex(last, ","); i >= 0 {
+			last = last[i+1:]
+		}
+		if addr := strings.TrimSpace(last); addr != "" {
+			return addr
+		}
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // RegisterClientRequest is a dynamic client registration request (RFC 7591). Clients
@@ -91,10 +118,11 @@ type RegisterClientResponse struct {
 // @Failure     429 {object} OAuthErrorResponse
 // @Router      /oauth/register [post]
 func RegisterClient(log logging.Logger, commands *connector.Commands) http.Handler {
-	limiter := newWindowLimiter(registrationsPerWindow, registrationWindow)
+	limiter := newWindowLimiter(registrationsPerCaller, registrationsPerWindow, registrationWindow)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ok, retryAfter := limiter.allow(); !ok {
-			log.Warn(r.Context(), "connector client registration rate limit reached")
+		caller := callerKey(r)
+		if ok, retryAfter := limiter.allow(caller); !ok {
+			log.Warn(r.Context(), "connector client registration rate limit reached", "caller", caller)
 			w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())+1))
 			_ = httpx.JSONEncode(w, http.StatusTooManyRequests, OAuthErrorResponse{
 				Error:            "temporarily_unavailable",
