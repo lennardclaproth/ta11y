@@ -131,6 +131,8 @@ type CashflowFile struct {
 	IgnoreRules     []IgnoreRule          `json:"ignore_rules"`
 	RecurringItems  []RecurringItem       `json:"recurring_items"`
 	Dismissals      []Dismissal           `json:"recurring_dismissals"`
+	// WealthGoals is absent from a file exported before goals travelled.
+	WealthGoals []WealthGoal `json:"wealth_goals,omitempty"`
 }
 
 // PortfolioFile is an account's portfolio transactions; positions and snapshots are
@@ -220,6 +222,19 @@ type RecurringItem struct {
 type Dismissal struct {
 	MatchKey  string                     `json:"match_key"`
 	Direction cashflow.CashFlowDirection `json:"direction"`
+}
+
+// WealthGoal is the share of income the account meant to put towards wealth from one
+// calendar month onwards.
+type WealthGoal struct {
+	EffectiveFrom time.Time `json:"effective_from"`
+	SharePercent  int       `json:"share_percent"`
+}
+
+// month is the calendar month the goal starts in, as written: an offset in the file must
+// not move it into the month before.
+func (g WealthGoal) month() time.Time {
+	return time.Date(g.EffectiveFrom.Year(), g.EffectiveFrom.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
 // PortfolioTransaction is one trade, dividend, fee, tax or cash movement.

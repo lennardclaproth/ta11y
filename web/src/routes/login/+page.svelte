@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
 
+  import LegalLinks from '$lib/components/molecules/legal-links/LegalLinks.svelte';
   import NoticeBand from '$lib/components/molecules/notice-band/NoticeBand.svelte';
   import Heading from '$lib/components/atoms/typography/Heading.svelte';
   import Panel from '$lib/components/atoms/panel/Panel.svelte';
@@ -40,7 +41,7 @@
 
 <svelte:head><title>Sign in · ta11y</title></svelte:head>
 
-<main class="flex min-h-screen items-center justify-center px-6 py-16">
+<main class="flex min-h-screen flex-col items-center justify-center gap-6 px-6 py-16">
   <Panel class="w-full max-w-md" padding="lg">
     <Heading level="h1" size="xl">Sign in</Heading>
     <Text class="mt-2 block text-sm leading-relaxed text-slate-600">
@@ -91,4 +92,5 @@
       {/if}
     </div>
   </Panel>
+  <LegalLinks />
 </main>

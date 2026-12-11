@@ -11,4 +11,7 @@ var (
 	ErrAccountNameRequired = errors.New("account name is required")
 	// ErrAccountEmailRequired indicates that an email was expected but not supplied.
 	ErrAccountEmailRequired = errors.New("account email is required")
+	// ErrCannotDeleteOwnAccount guards an administrator against erasing the account they are
+	// signed in with, which would end their own session mid-request.
+	ErrCannotDeleteOwnAccount = errors.New("cannot delete the account you are signed in with")
 )

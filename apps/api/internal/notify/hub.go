@@ -222,6 +222,15 @@ func (h *Hub) NotifyDataChanged(ctx context.Context, accountID uuid.UUID, event 
 	return sent
 }
 
+// CloseAccount closes every websocket client of accountID and returns how many it closed.
+func (h *Hub) CloseAccount(accountID uuid.UUID) int {
+	clients := h.snapshot(accountID)
+	for _, c := range clients {
+		c.close(websocket.ClosePolicyViolation, "account_deleted")
+	}
+	return len(clients)
+}
+
 // Close closes all active websocket clients managed by the hub.
 func (h *Hub) Close() error {
 	h.mu.RLock()

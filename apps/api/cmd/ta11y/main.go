@@ -492,6 +492,9 @@ func registerEventHandlers(bus eventbus.Bus, app *application) error {
 	if err := subscribe(bus, importer.TopicCompleted, cashflowevents.NewImportCompletedHandler(app.recurringCommands, app.log).Handle); err != nil {
 		return err
 	}
+	if err := subscribe(bus, account.TopicDeleted, notify.NewAccountDeletedHandler(app.hub).Handle); err != nil {
+		return err
+	}
 	if err := subscribe(bus, importer.TopicCompleted, notify.NewImportCompletedHandler(app.hub).Handle); err != nil {
 		return err
 	}
@@ -558,6 +561,7 @@ func registerRoutes(router *apphttp.Router, app *application) {
 	// administrator's job. Ordinary clients learn their own account from /auth/me.
 	adminOnly("GET /accounts", accounthttp.List(app.log, app.accountQueries))
 	adminOnly("POST /accounts", accounthttp.Create(app.log, *app.accountCommands))
+	adminOnly("DELETE /accounts/{account_id}", accounthttp.Delete(app.log, app.accountCommands))
 
 	protected("GET /vendors", vendorshttp.List(app.log, app.vendorQueries))
 

@@ -51,8 +51,8 @@ The dev server for previews is the `web` config in `.claude/launch.json` (port 5
   admin-only and is not part of the bootstrap path.
 - Every request sends `credentials: 'include'`. A 401 from any request routes to `/login` via
   `setUnauthorizedHandler`; the root layout awaits the session and guards every route. `/login`
-  renders without a session, and `/` is the public landing page for everyone ([040]); a 401
-  there never redirects.
+  renders without a session, and the pages in `publicPaths` (`services/auth.ts`: the landing
+  page and the legal pages, [040]/[041]) are public; a 401 there never redirects.
 
 ## Errors
 

@@ -34,6 +34,7 @@ export interface CashflowBackupResult {
 	recurring_items: BackupCount;
 	recurring_links: BackupCount;
 	recurring_dismissals: BackupCount;
+	wealth_goals: BackupCount;
 	missing: BackupMissing;
 }
 

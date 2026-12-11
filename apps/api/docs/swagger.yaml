@@ -471,6 +471,11 @@ definitions:
         type: array
       version:
         type: integer
+      wealth_goals:
+        description: WealthGoals is absent from a file exported before goals travelled.
+        items:
+          $ref: '#/definitions/backup.WealthGoal'
+        type: array
     type: object
   backup.CashflowImportResponse:
     properties:
@@ -489,6 +494,8 @@ definitions:
       recurring_links:
         $ref: '#/definitions/backup.CountResponse'
       transactions:
+        $ref: '#/definitions/backup.CountResponse'
+      wealth_goals:
         $ref: '#/definitions/backup.CountResponse'
     type: object
   backup.CashflowTransaction:
@@ -801,6 +808,13 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  backup.WealthGoal:
+    properties:
+      effective_from:
+        type: string
+      share_percent:
+        type: integer
     type: object
   cashflow.AccountType:
     enum:
@@ -2396,6 +2410,63 @@ paths:
       summary: Create account
       tags:
       - accounts
+  /accounts/{account_id}:
+    delete:
+      description: Erases the account with its sessions, identities, connected apps,
+        ledger, portfolio (manual trades included), assets, wealth goal and import
+        records. Administrators only; the account you are signed in with cannot be
+        deleted. Remove the address from the allowlist too, or signing in again creates
+        a new, empty account.
+      parameters:
+      - description: Account id
+        in: path
+        name: account_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: Deleted
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete account
+      tags:
+      - accounts
   /assets:
     post:
       consumes:
@@ -3408,7 +3479,8 @@ paths:
     get:
       description: Returns every cashflow transaction of the signed-in account with
         its tag and ignored state, the imports that brought them in, the ignore rules,
-        and the recurring items with their links and dismissals, as one JSON file.
+        and the recurring items with their links and dismissals, and the wealth goals,
+        as one JSON file.
       produces:
       - application/json
       responses:

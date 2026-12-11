@@ -27,6 +27,7 @@ export const backupPreviews: {
 		recurring_items: { new: 9, existing: 1 },
 		recurring_links: { new: 118, existing: 12 },
 		recurring_dismissals: { new: 3, existing: 0 },
+		wealth_goals: { new: 2, existing: 0 },
 		missing: none
 	},
 	portfolio: {

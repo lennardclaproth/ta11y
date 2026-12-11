@@ -76,8 +76,9 @@ development, and refuses an empty allowlist and a `*` CORS origin there too; an 
 `server.environment` counts as production.
 
 ### Account management
-Users create and list accounts. An account is the shared scope that imports, cashflow,
-portfolio, and assets all hang off of.
+Administrators create, list and delete accounts. An account is the shared scope that imports,
+cashflow, portfolio, and assets all hang off of. Deleting one erases everything held for it,
+import records included; it is how an erasure request is carried out.
 
 → Details: [Account management](%5B003%5D_ACCOUNT_MANAGEMENT.md)
 
@@ -433,7 +434,7 @@ the image and rolls it out.
 ### Export and import [037]
 The work put into a ledger survives a broken database or a move to another instance. From the
 account menu, **Export and import data** exports one dataset at a time to its own JSON file —
-cashflow (with tags, ignored state, ignore rules and recurring items), portfolio transactions, or
+cashflow (with tags, ignored state, ignore rules, recurring items and the monthly goal), portfolio transactions, or
 the asset classes kept by hand — and imports such a file back. Administrators also move the
 shared listings and their end-of-day prices this way; on a new instance that file goes first, so
 the listings a portfolio or assets file names exist when it lands.
@@ -460,3 +461,12 @@ ta11y never asks for, and a call to action: **Sign in**, or **Go to account** on
 Access stays invitation-only, so there is no sign-up.
 
 → Details: [Landing page](%5B040%5D_LANDING_PAGE.md)
+
+### Legal pages [041]
+A privacy statement, terms of use and a contact page, readable without signing in and linked from
+the footer of the landing page and the sign-in page. They describe what ta11y actually stores, the
+two strictly necessary cookies, who receives data (Google for sign-in and hosting, an AI app only
+once you connect it), and that data is kept until the account is deleted, on request. They are
+drafts until the operator's details are filled in and the texts are reviewed.
+
+→ Details: [Legal pages](%5B041%5D_LEGAL_PAGES.md)

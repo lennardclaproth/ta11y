@@ -14,6 +14,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/importer"
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
 	"github.com/lennardclaproth/ta11y/internal/portfolio"
+	"github.com/lennardclaproth/ta11y/internal/wealthgoal"
 )
 
 // SQLXBackupStore reads an account's source records for a backup and merges a backup
@@ -30,6 +31,7 @@ type SQLXBackupStore struct {
 	recurringItemsTable     string
 	recurringLinksTable     string
 	recurringDismissalTable string
+	wealthGoalsTable        string
 	portfolioTable          string
 	classesTable            string
 	itemsTable              string
@@ -58,6 +60,7 @@ func NewSQLXBackupStore(db *DB) *SQLXBackupStore {
 		recurringItemsTable:     qualifyTable(SchemaCashflow, TableRecurringItems),
 		recurringLinksTable:     qualifyTable(SchemaCashflow, TableRecurringLinks),
 		recurringDismissalTable: qualifyTable(SchemaCashflow, TableRecurringDismissals),
+		wealthGoalsTable:        qualifyTable(SchemaWealthGoal, TableWealthGoals),
 		portfolioTable:          qualifyTable(SchemaPortfolio, TableTransactions),
 		classesTable:            qualifyTable(SchemaAssets, TableAssetClasses),
 		itemsTable:              qualifyTable(SchemaAssets, TableAssetItems),
@@ -136,6 +139,14 @@ func (s *SQLXBackupStore) RecurringDismissals(ctx context.Context, accID uuid.UU
 	var out []cashflow.DismissedSuggestion
 	err := s.selectAll(ctx, &out, "recurring dismissals",
 		fmt.Sprintf(`SELECT match_key, direction FROM %s WHERE account_id = ? ORDER BY created_at ASC`, s.recurringDismissalTable), accID)
+	return out, err
+}
+
+// WealthGoals returns every goal the account set, oldest first.
+func (s *SQLXBackupStore) WealthGoals(ctx context.Context, accID uuid.UUID) ([]*wealthgoal.Goal, error) {
+	var out []*wealthgoal.Goal
+	err := s.selectAll(ctx, &out, "wealth goals",
+		fmt.Sprintf(`SELECT id, account_id, share_percent, effective_from, created_at, updated_at FROM %s WHERE account_id = ? ORDER BY effective_from ASC`, s.wealthGoalsTable), accID)
 	return out, err
 }
 
@@ -443,6 +454,15 @@ func (s *SQLXBackupStore) InsertDismissals(ctx context.Context, accID uuid.UUID,
 		VALUES (:id, :account_id, :match_key, :direction, :created_at)
 		ON CONFLICT (account_id, match_key, direction) DO NOTHING
 	`, s.recurringDismissalTable), rows)
+}
+
+// InsertWealthGoals adds goals for months the account has none for.
+func (s *SQLXBackupStore) InsertWealthGoals(ctx context.Context, goals []*wealthgoal.Goal) (int, error) {
+	return insertRows(ctx, s, "wealth goals", fmt.Sprintf(`
+		INSERT INTO %s (id, account_id, share_percent, effective_from, created_at, updated_at)
+		VALUES (:id, :account_id, :share_percent, :effective_from, :created_at, :updated_at)
+		ON CONFLICT (account_id, effective_from) DO NOTHING
+	`, s.wealthGoalsTable), goals)
 }
 
 // InsertPortfolioTransactions writes portfolio transactions.
