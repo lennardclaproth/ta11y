@@ -250,30 +250,40 @@ func (s *SQLXMarketDataStore) MarkSyncFailed(ctx context.Context, id uuid.UUID, 
 // returning true when the lock was acquired. A lock taken more than
 // marketdata.SyncLockStaleAfter ago, or with no start time, belongs to a sync that died
 // without releasing it and is taken over.
-func (s *SQLXMarketDataStore) TryAcquireSyncLock(ctx context.Context, id uuid.UUID) (bool, error) {
+//
+// The returned time is truncated to the column's microsecond precision, so it matches
+// the stored value exactly when ReleaseSyncLock compares them.
+func (s *SQLXMarketDataStore) TryAcquireSyncLock(ctx context.Context, id uuid.UUID) (time.Time, bool, error) {
 	query := s.db.Rebind(fmt.Sprintf(`
 		UPDATE %s
 		SET syncing = ?, sync_started_at = ?, updated_at = ?
 		WHERE id = ? AND should_accumulate = ?
 		  AND (syncing = ? OR sync_started_at IS NULL OR sync_started_at < ?)
 	`, s.listingsTable))
-	now := time.Now().UTC()
+	now := time.Now().UTC().Truncate(time.Microsecond)
 	res, err := s.db.GetExecutor(ctx).ExecContext(ctx, query,
 		true, now, now, id, true, false, now.Add(-marketdata.SyncLockStaleAfter))
 	if err != nil {
-		return false, err
+		return time.Time{}, false, err
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return false, err
+		return time.Time{}, false, err
 	}
-	return n == 1, nil
+	if n != 1 {
+		return time.Time{}, false, nil
+	}
+	return now, true, nil
 }
 
-// ReleaseSyncLock clears the sync lock for a listing.
-func (s *SQLXMarketDataStore) ReleaseSyncLock(ctx context.Context, id uuid.UUID) error {
-	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET syncing = ?, sync_started_at = NULL, updated_at = ? WHERE id = ?`, s.listingsTable))
-	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, false, time.Now().UTC(), id)
+// ReleaseSyncLock clears the sync lock taken at lockedAt. A sync that outlived
+// SyncLockStaleAfter has had its lock taken over; matching on the start time keeps
+// it from releasing the lock of the sync that took over.
+func (s *SQLXMarketDataStore) ReleaseSyncLock(ctx context.Context, id uuid.UUID, lockedAt time.Time) error {
+	query := s.db.Rebind(fmt.Sprintf(
+		`UPDATE %s SET syncing = ?, sync_started_at = NULL, updated_at = ? WHERE id = ? AND sync_started_at = ?`,
+		s.listingsTable))
+	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, false, time.Now().UTC(), id, lockedAt)
 	return err
 }
 

@@ -35,9 +35,11 @@ type SyncStore interface {
 	// MarkSyncFailed records when a sync failed, which starts its SyncRetryCooldown.
 	MarkSyncFailed(ctx context.Context, id uuid.UUID, at time.Time) error
 	// TryAcquireSyncLock takes the listing's sync lock when it is free or older than
-	// SyncLockStaleAfter.
-	TryAcquireSyncLock(ctx context.Context, id uuid.UUID) (bool, error)
-	ReleaseSyncLock(ctx context.Context, id uuid.UUID) error
+	// SyncLockStaleAfter, and returns when it was taken: the token that releases it.
+	TryAcquireSyncLock(ctx context.Context, id uuid.UUID) (lockedAt time.Time, acquired bool, err error)
+	// ReleaseSyncLock releases the lock taken at lockedAt. It leaves a lock that another
+	// sync has since taken over alone.
+	ReleaseSyncLock(ctx context.Context, id uuid.UUID, lockedAt time.Time) error
 	InsertEOD(ctx context.Context, eod *EOD) error
 }
 
@@ -69,7 +71,7 @@ func (s *Syncer) SyncEOD(ctx context.Context, lsID uuid.UUID, from, to *time.Tim
 	// Acquire sync lock, this ensures that only one sync can be in progress.
 	// The acquiring of the lock is an atomic operation, returning an error if the lock is
 	// already held, which means another sync is in progress.
-	acquired, err := s.ss.TryAcquireSyncLock(ctx, lsID)
+	lockedAt, acquired, err := s.ss.TryAcquireSyncLock(ctx, lsID)
 	if err != nil {
 		return nil, fmt.Errorf("sync eod: failed to execute sync lock: %w", err)
 	}
@@ -83,7 +85,7 @@ func (s *Syncer) SyncEOD(ctx context.Context, lsID uuid.UUID, from, to *time.Tim
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		if releaseErr := s.ss.ReleaseSyncLock(cleanupCtx, lsID); releaseErr != nil {
+		if releaseErr := s.ss.ReleaseSyncLock(cleanupCtx, lsID, lockedAt); releaseErr != nil {
 			err = errors.Join(
 				err,
 				fmt.Errorf("sync eod: %w: %w", ErrReleaseSyncLock, releaseErr),

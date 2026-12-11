@@ -17,14 +17,6 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/storage"
 )
 
-// listingsTableName is the listings table as each dialect names it.
-func listingsTableName(db *storage.DB) string {
-	if db.DriverName() == string(storage.Sqlite) {
-		return "listings"
-	}
-	return "marketdata.listings"
-}
-
 func createSyncableListing(t *testing.T, store *storage.SQLXMarketDataStore, isin string) *marketdata.Listing {
 	t.Helper()
 	ctx := context.Background()
@@ -48,76 +40,83 @@ func reloadListing(t *testing.T, store *storage.SQLXMarketDataStore, id uuid.UUI
 }
 
 func TestSyncLockIsTakenOverOnceStale(t *testing.T) {
-	eachDialect(t, func(t *testing.T, db *storage.DB) {
-		ctx := context.Background()
-		store := storage.NewSQLXMarketDataStore(db)
-		listing := createSyncableListing(t, store, "NL0009272749")
+	db := newTestDB(t)
+	ctx := context.Background()
+	store := storage.NewSQLXMarketDataStore(db)
+	listing := createSyncableListing(t, store, "NL0009272749")
 
-		if acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || !acquired {
-			t.Fatalf("want the free lock taken, acquired %v, err %v", acquired, err)
-		}
-		if acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || acquired {
-			t.Fatalf("want a fresh lock honoured, acquired %v, err %v", acquired, err)
-		}
+	if _, acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || !acquired {
+		t.Fatalf("want the free lock taken, acquired %v, err %v", acquired, err)
+	}
+	if _, acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || acquired {
+		t.Fatalf("want a fresh lock honoured, acquired %v, err %v", acquired, err)
+	}
 
-		stale := time.Now().UTC().Add(-marketdata.SyncLockStaleAfter - time.Minute)
-		if _, err := db.ExecContext(ctx, db.Rebind(`UPDATE `+listingsTableName(db)+` SET sync_started_at = ? WHERE id = ?`), stale, listing.ID); err != nil {
-			t.Fatalf("age the lock: %v", err)
-		}
-		if acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || !acquired {
-			t.Fatalf("want a stale lock taken over, acquired %v, err %v", acquired, err)
-		}
+	// The first sync outlives SyncLockStaleAfter: its lock reads as taken that long ago.
+	staleLock := time.Now().UTC().Add(-marketdata.SyncLockStaleAfter - time.Minute).Truncate(time.Microsecond)
+	if _, err := db.ExecContext(ctx, db.Rebind(`UPDATE `+table(storage.SchemaMarketData, storage.TableListings)+` SET sync_started_at = ? WHERE id = ?`), staleLock, listing.ID); err != nil {
+		t.Fatalf("age the lock: %v", err)
+	}
+	takenOver, acquired, err := store.TryAcquireSyncLock(ctx, listing.ID)
+	if err != nil || !acquired {
+		t.Fatalf("want a stale lock taken over, acquired %v, err %v", acquired, err)
+	}
 
-		if err := store.ReleaseSyncLock(ctx, listing.ID); err != nil {
-			t.Fatalf("release: %v", err)
-		}
-		got := reloadListing(t, store, listing.ID)
-		if got.Syncing || got.SyncStartedAt != nil {
-			t.Fatalf("want the lock cleared on release, syncing %v started %v", got.Syncing, got.SyncStartedAt)
-		}
-	})
+	// The slow sync finishing must not release the lock of the sync that took over.
+	if err := store.ReleaseSyncLock(ctx, listing.ID, staleLock); err != nil {
+		t.Fatalf("release the stale lock: %v", err)
+	}
+	if got := reloadListing(t, store, listing.ID); !got.Syncing || got.SyncStartedAt == nil {
+		t.Fatalf("want the taken-over lock kept, syncing %v started %v", got.Syncing, got.SyncStartedAt)
+	}
+
+	if err := store.ReleaseSyncLock(ctx, listing.ID, takenOver); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	got := reloadListing(t, store, listing.ID)
+	if got.Syncing || got.SyncStartedAt != nil {
+		t.Fatalf("want the lock cleared on release, syncing %v started %v", got.Syncing, got.SyncStartedAt)
+	}
 }
 
 // A listing a rebuild left stuck before sync_started_at existed has syncing set and no
 // start time; it must not stay locked.
 func TestSyncLockWithoutAStartTimeIsTakenOver(t *testing.T) {
-	eachDialect(t, func(t *testing.T, db *storage.DB) {
-		ctx := context.Background()
-		store := storage.NewSQLXMarketDataStore(db)
-		listing := createSyncableListing(t, store, "NL0009272749")
-		if _, err := db.ExecContext(ctx, db.Rebind(`UPDATE `+listingsTableName(db)+` SET syncing = ? WHERE id = ?`), true, listing.ID); err != nil {
-			t.Fatalf("mark stuck: %v", err)
-		}
+	db := newTestDB(t)
+	ctx := context.Background()
+	store := storage.NewSQLXMarketDataStore(db)
+	listing := createSyncableListing(t, store, "NL0009272749")
+	if _, err := db.ExecContext(ctx, db.Rebind(`UPDATE `+table(storage.SchemaMarketData, storage.TableListings)+` SET syncing = ? WHERE id = ?`), true, listing.ID); err != nil {
+		t.Fatalf("mark stuck: %v", err)
+	}
 
-		if acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || !acquired {
-			t.Fatalf("want the stuck lock taken over, acquired %v, err %v", acquired, err)
-		}
-	})
+	if _, acquired, err := store.TryAcquireSyncLock(ctx, listing.ID); err != nil || !acquired {
+		t.Fatalf("want the stuck lock taken over, acquired %v, err %v", acquired, err)
+	}
 }
 
 func TestSyncFailureIsRecordedAndClearedBySuccess(t *testing.T) {
-	eachDialect(t, func(t *testing.T, db *storage.DB) {
-		ctx := context.Background()
-		store := storage.NewSQLXMarketDataStore(db)
-		listing := createSyncableListing(t, store, "NL0009272749")
+	db := newTestDB(t)
+	ctx := context.Background()
+	store := storage.NewSQLXMarketDataStore(db)
+	listing := createSyncableListing(t, store, "NL0009272749")
 
-		failed := time.Now().UTC().Truncate(time.Second)
-		if err := store.MarkSyncFailed(ctx, listing.ID, failed); err != nil {
-			t.Fatalf("mark failed: %v", err)
-		}
-		got := reloadListing(t, store, listing.ID)
-		if got.SyncFailedAt == nil || !got.SyncFailedAt.Equal(failed) {
-			t.Fatalf("want sync_failed_at %v, got %v", failed, got.SyncFailedAt)
-		}
+	failed := time.Now().UTC().Truncate(time.Second)
+	if err := store.MarkSyncFailed(ctx, listing.ID, failed); err != nil {
+		t.Fatalf("mark failed: %v", err)
+	}
+	got := reloadListing(t, store, listing.ID)
+	if got.SyncFailedAt == nil || !got.SyncFailedAt.Equal(failed) {
+		t.Fatalf("want sync_failed_at %v, got %v", failed, got.SyncFailedAt)
+	}
 
-		end := date.StartOfDayUTC(time.Now())
-		if err := store.SetAccumulatedRange(ctx, listing.ID, nil, &end); err != nil {
-			t.Fatalf("set range: %v", err)
-		}
-		if got := reloadListing(t, store, listing.ID); got.SyncFailedAt != nil {
-			t.Fatalf("want a successful sync to clear the failure, got %v", got.SyncFailedAt)
-		}
-	})
+	end := date.StartOfDayUTC(time.Now())
+	if err := store.SetAccumulatedRange(ctx, listing.ID, nil, &end); err != nil {
+		t.Fatalf("set range: %v", err)
+	}
+	if got := reloadListing(t, store, listing.ID); got.SyncFailedAt != nil {
+		t.Fatalf("want a successful sync to clear the failure, got %v", got.SyncFailedAt)
+	}
 }
 
 // fixedEODFetcher returns one closing price for each of the last few days, then the
@@ -148,46 +147,45 @@ func TestPortfolioRebuildLeavesListingsUnlocked(t *testing.T) {
 	}
 	for name, fetchErr := range cases {
 		t.Run(name, func(t *testing.T) {
-			eachDialect(t, func(t *testing.T, db *storage.DB) {
-				ctx := context.Background()
-				store := storage.NewSQLXPortfolioStore(db)
-				mdStore := storage.NewSQLXMarketDataStore(db)
-				accountID := seedPortfolioAccount(t, db)
+			db := newTestDB(t)
+			ctx := context.Background()
+			store := storage.NewSQLXPortfolioStore(db)
+			mdStore := storage.NewSQLXMarketDataStore(db)
+			accountID := seedPortfolioAccount(t, db)
 
-				isin := "NL0009272749"
-				listing := createSyncableListing(t, mdStore, isin)
-				tx, err := portfolio.NewManualTransaction(portfolio.TransactionData{
-					Source: "DEGIRO", OccurredAt: time.Now().AddDate(0, 0, -10), ISIN: &isin, Type: portfolio.TxBuy, Quantity: 10, Price: 80, Amount: 800,
-				}, accountID)
-				if err != nil {
-					t.Fatalf("new transaction: %v", err)
-				}
-				if err := store.CreateTransaction(ctx, tx); err != nil {
-					t.Fatalf("create transaction: %v", err)
-				}
+			isin := "NL0009272749"
+			listing := createSyncableListing(t, mdStore, isin)
+			tx, err := portfolio.NewManualTransaction(portfolio.TransactionData{
+				Source: "DEGIRO", OccurredAt: time.Now().AddDate(0, 0, -10), ISIN: &isin, Type: portfolio.TxBuy, Quantity: 10, Price: 80, Amount: 800,
+			}, accountID)
+			if err != nil {
+				t.Fatalf("new transaction: %v", err)
+			}
+			if err := store.CreateTransaction(ctx, tx); err != nil {
+				t.Fatalf("create transaction: %v", err)
+			}
 
-				syncer := marketdata.NewSyncer(mdStore, map[marketdata.Source]marketdata.EODFetcher{
-					marketdata.SourceMarketStack: fixedEODFetcher{err: fetchErr},
-				})
-				builder := portfolio.NewBuilder(
-					marketdata.NewQueries(mdStore, syncer), marketdata.NewCommands(mdStore, syncer),
-					store, store, store, store, nil, nil,
-				)
-				if err := builder.Build(ctx, accountID); err != nil {
-					t.Fatalf("rebuild: %v", err)
-				}
-
-				got := reloadListing(t, mdStore, listing.ID)
-				if got.Syncing {
-					t.Fatal("want the listing unlocked after the rebuild")
-				}
-				if fetchErr == nil && (got.AccumulatedEnd == nil || got.SyncFailedAt != nil) {
-					t.Fatalf("want the sync recorded, accumulated end %v, failed at %v", got.AccumulatedEnd, got.SyncFailedAt)
-				}
-				if fetchErr != nil && (got.AccumulatedEnd != nil || got.SyncFailedAt == nil) {
-					t.Fatalf("want the failure recorded and the range kept, accumulated end %v, failed at %v", got.AccumulatedEnd, got.SyncFailedAt)
-				}
+			syncer := marketdata.NewSyncer(mdStore, map[marketdata.Source]marketdata.EODFetcher{
+				marketdata.SourceMarketStack: fixedEODFetcher{err: fetchErr},
 			})
+			builder := portfolio.NewBuilder(
+				marketdata.NewQueries(mdStore, syncer), marketdata.NewCommands(mdStore, syncer),
+				store, store, store, store, nil, nil,
+			)
+			if err := builder.Build(ctx, accountID); err != nil {
+				t.Fatalf("rebuild: %v", err)
+			}
+
+			got := reloadListing(t, mdStore, listing.ID)
+			if got.Syncing {
+				t.Fatal("want the listing unlocked after the rebuild")
+			}
+			if fetchErr == nil && (got.AccumulatedEnd == nil || got.SyncFailedAt != nil) {
+				t.Fatalf("want the sync recorded, accumulated end %v, failed at %v", got.AccumulatedEnd, got.SyncFailedAt)
+			}
+			if fetchErr != nil && (got.AccumulatedEnd != nil || got.SyncFailedAt == nil) {
+				t.Fatalf("want the failure recorded and the range kept, accumulated end %v, failed at %v", got.AccumulatedEnd, got.SyncFailedAt)
+			}
 		})
 	}
 }

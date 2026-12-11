@@ -249,6 +249,8 @@ else 500.
   older than `SyncLockStaleAfter` (10 minutes) or without a start time, so a sync killed
   mid-flight cannot leave a listing syncing forever; reads honour only a fresh lock. It is a
   separate column because every sync attempt touches `updated_at` just before the lock.
+  `ReleaseSyncLock` only clears the lock it took (matched on `sync_started_at`), so a slow sync
+  that was taken over does not release the lock of the sync that took over.
 
 ## Events
 

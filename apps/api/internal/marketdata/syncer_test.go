@@ -31,12 +31,12 @@ func (f *fakeSyncStore) MarkSyncFailed(_ context.Context, _ uuid.UUID, at time.T
 	f.failedAt = &at
 	return nil
 }
-func (f *fakeSyncStore) TryAcquireSyncLock(context.Context, uuid.UUID) (bool, error) {
+func (f *fakeSyncStore) TryAcquireSyncLock(context.Context, uuid.UUID) (time.Time, bool, error) {
 	f.lockCalls++
-	return true, nil
+	return time.Now(), true, nil
 }
-func (f *fakeSyncStore) ReleaseSyncLock(context.Context, uuid.UUID) error { return nil }
-func (f *fakeSyncStore) InsertEOD(context.Context, *EOD) error            { return f.insertErr }
+func (f *fakeSyncStore) ReleaseSyncLock(context.Context, uuid.UUID, time.Time) error { return nil }
+func (f *fakeSyncStore) InsertEOD(context.Context, *EOD) error                       { return f.insertErr }
 
 type fakeEODFetcher struct{ to *time.Time }
 

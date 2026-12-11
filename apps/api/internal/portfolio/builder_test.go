@@ -216,16 +216,16 @@ func (s *tracingSyncStore) SetAccumulatedRange(context.Context, uuid.UUID, *time
 	return nil
 }
 func (s *tracingSyncStore) MarkSyncFailed(context.Context, uuid.UUID, time.Time) error { return nil }
-func (s *tracingSyncStore) TryAcquireSyncLock(ctx context.Context, _ uuid.UUID) (bool, error) {
+func (s *tracingSyncStore) TryAcquireSyncLock(ctx context.Context, _ uuid.UUID) (time.Time, bool, error) {
 	if inRebuildTx(ctx) {
 		s.trace.events = append(s.trace.events, "sync in tx")
 	} else {
 		s.trace.events = append(s.trace.events, "sync")
 	}
-	return true, nil
+	return time.Now(), true, nil
 }
-func (s *tracingSyncStore) ReleaseSyncLock(context.Context, uuid.UUID) error { return nil }
-func (s *tracingSyncStore) InsertEOD(context.Context, *marketdata.EOD) error { return nil }
+func (s *tracingSyncStore) ReleaseSyncLock(context.Context, uuid.UUID, time.Time) error { return nil }
+func (s *tracingSyncStore) InsertEOD(context.Context, *marketdata.EOD) error            { return nil }
 
 type erroringEODFetcher struct{ err error }
 

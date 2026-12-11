@@ -393,7 +393,11 @@ func (b *Builder) refreshPrices(ctx context.Context, accID uuid.UUID) {
 	refreshed := make(map[uuid.UUID]struct{})
 	for _, inst := range collectInstruments(ts) {
 		listing, err := b.mdq.ListingByIdentity(ctx, normalizedID(inst.isin), normalizedID(inst.symbol))
-		if err != nil || listing == nil {
+		if err != nil {
+			b.warn(ctx, "portfolio build: price refresh skipped, failed to resolve listing", "account_id", accID, "error", err)
+			continue
+		}
+		if listing == nil {
 			continue
 		}
 		if _, done := refreshed[listing.ID]; done {
