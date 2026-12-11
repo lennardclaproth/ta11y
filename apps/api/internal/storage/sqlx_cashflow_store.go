@@ -32,8 +32,8 @@ var (
 func NewSQLXCashflowStore(db *DB) *SQLXCashflowStore {
 	return &SQLXCashflowStore{
 		db:            db,
-		tableName:     qualifyTable(db, SchemaCashflow, TableTransactions),
-		accountsTable: qualifyTableAs(db, SchemaCashflow, TableAccounts, "cashflow_accounts"),
+		tableName:     qualifyTable(SchemaCashflow, TableTransactions),
+		accountsTable: qualifyTable(SchemaCashflow, TableAccounts),
 	}
 }
 
@@ -311,9 +311,6 @@ func (s *SQLXCashflowStore) exec(ctx context.Context, query string, args ...any)
 // GetMonthlyAnalytics returns incoming/outgoing/net cashflow totals grouped by month.
 func (s *SQLXCashflowStore) GetMonthlyAnalytics(ctx context.Context, filter cashflow.AnalyticsFilter) ([]cashflow.MonthlyAnalyticsPoint, error) {
 	monthExpr := "TO_CHAR(DATE_TRUNC('month', date), 'YYYY-MM-01')"
-	if s.db.DriverName() == string(Sqlite) {
-		monthExpr = "COALESCE(STRFTIME('%Y-%m-01', date), SUBSTR(CAST(date AS TEXT), 1, 7) || '-01')"
-	}
 
 	whereClause, args := buildCashflowAnalyticsWhereClause(filter)
 	query := s.db.Rebind(fmt.Sprintf(`

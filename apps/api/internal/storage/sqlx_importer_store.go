@@ -25,7 +25,7 @@ var _ importer.ImportStore = (*SQLXImporterStore)(nil)
 func NewSQLXImporterStore(db *DB) *SQLXImporterStore {
 	return &SQLXImporterStore{
 		db:        db,
-		tableName: qualifyTable(db, SchemaImports, TableImports),
+		tableName: qualifyTable(SchemaImports, TableImports),
 	}
 }
 

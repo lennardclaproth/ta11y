@@ -14,8 +14,8 @@ The platform layer is the runtime foundation every feature shares:
   absent, echoed on response headers, stored in context), Elastic APM trace/transaction/span
   IDs are pulled from the APM context, and the `logging.Logger` slog wrapper injects those IDs
   into every structured log line. An **allowlist** redaction drops any field key that is not
-  explicitly permitted. APM is wired into HTTP (`apmhttp`) and SQL (`apmsql`, Postgres only).
-- **[019] Bootstrap & migrations** — goose migrations are embedded and mirrored per dialect; on
+  explicitly permitted. APM is wired into HTTP (`apmhttp`) and SQL (`apmsql`).
+- **[019] Bootstrap & migrations** — goose migrations (Postgres) are embedded; on
   startup the DB is auto-created (Postgres), migrated, and seeded with baseline reference data.
 - **[021] Health & API docs** — `GET /health` reports liveness; `GET /swagger/` serves the
   Swagger UI from the generated `docs` package.
@@ -79,7 +79,7 @@ classDiagram
     Server ..> Config
 
     note for Observability "allowlist (deny-by-default): only safe keys like\ntrace.id, request_id, account_id... reach logs/labels"
-    note for DB "tx-in-context: WithTx stashes *sqlx.Tx; GetExecutor uses tx or pool.\nqualifyTable: schema.table on PG, flattened name on SQLite"
+    note for DB "tx-in-context: WithTx stashes *sqlx.Tx; GetExecutor uses tx or pool.\nqualifyTable: schema.table"
 ```
 
 ## Startup sequence
@@ -95,9 +95,9 @@ sequenceDiagram
     participant SRV as http.Server
 
     M->>CFG: ReadConfig (YAML + env overlay, export ELASTIC_APM_* env)
-    M->>DB: NewDB(connStr, type) — Postgres via apmsql, SQLite plain
-    M->>MIG: EnsureDBExists (Postgres creates DB if absent, SQLite no-op)
-    M->>MIG: RunMigrations (goose Up, embedded FS per dialect)
+    M->>DB: NewDB(connStr) — Postgres via apmsql
+    M->>MIG: EnsureDBExists (creates the database if absent)
+    M->>MIG: RunMigrations (goose Up, embedded FS)
     M->>BS: Vendors → Accounts → Providers (idempotent seed)
     M->>M: recoverInterruptedWork (fail imports / catalogue seeds a restart cut off)
     M->>SRV: NewServer + Run (apmhttp + request IDs, graceful shutdown)
@@ -130,30 +130,22 @@ sequenceDiagram
 
 ## Database wrapper & schema mapping
 
-`storage.DB` embeds `*sqlx.DB` and serves both dialects from one codebase. Schema/table names
-are constants; `qualifyTable`/`qualifyTableAs` prefix a Postgres schema or fall back to the
-flattened SQLite name.
-
-| Postgres schema | SQLite prefix example |
-| --- | --- |
-| `vendor`, `account`, `import`, `cashflow`, `portfolio`, `marketdata`, `assets` | `cashflow.transactions` → `transactions`; `portfolio.accounts` → `portfolio_accounts`; `assets.classes` → `asset_classes` |
+`storage.DB` embeds `*sqlx.DB`; Postgres is the only database. Schema/table names are
+constants in `db.go`; `qualifyTable` joins them (`cashflow.transactions`). Schemas: `vendor`,
+`account`, `import`, `cashflow`, `portfolio`, `marketdata`, `assets`, `wealthgoal`.
 
 - **Transactions:** `WithTx(ctx, fn)` stashes a `*sqlx.Tx` in context; every store calls
   `GetExecutor(ctx)` to transparently use the tx or the pool.
-- **Driver:** Postgres opens via `apmsql.Open` (SQL spans under the APM transaction); SQLite
-  opens plain (no APM instrumentation).
-- **Unique violations:** `isUniqueViolation` abstracts pq `23505` vs SQLite `"unique"` so
+- **Driver:** opens via `apmsql.Open` (SQL spans under the APM transaction).
+- **Unique violations:** `isUniqueViolation` detects pq `23505` so
   stores can map to typed `…AlreadyExists` errors (and bootstrap can treat re-runs as idempotent).
 
 ## Migrations
 
-- Embedded via `//go:embed postgres sqlite`; the dialect's subdir is selected by connection
-  type. A single consolidated init migration exists per dialect
-  (`20260604120000_init.sql`) — Postgres creates 7 schemas + tables; SQLite flattens to
-  prefixed bare names.
-- `EnsureDBExists` creates the Postgres database if absent (SQLite: no-op); `RunMigrations`
-  runs `goose Up`. Migrations are **append-only and mirrored** — never edit an existing file;
-  add a new timestamped pair.
+- Embedded via `//go:embed postgres`. A single consolidated init migration
+  (`20260604120000_init.sql`) creates the schemas and tables; incremental files follow.
+- `EnsureDBExists` creates the database if absent; `RunMigrations` runs `goose Up`.
+  Migrations are **append-only** — never edit an existing file; add a new timestamped one.
 
 ## Bootstrap seeding
 
@@ -180,7 +172,7 @@ comma-separated.
 | Area | YAML keys | Env overlay |
 | --- | --- | --- |
 | server | `environment`, `port`, `cors_allowed_origins`, `web_dir` | `SERVER_ENVIRONMENT`, `PORT`, `CORS_ALLOWED_ORIGINS`, `WEB_DIR` — a set `web_dir` serves the web app at `/` and moves the API under `/api` ([036]) |
-| database | `connection_string`, `type` (`sqlite3`\|`postgres`) | `DATABASE_URL`, `DATABASE_TYPE` |
+| database | `connection_string` | `DATABASE_URL` |
 | logging | `level` | `LOG_LEVEL` |
 | auth | `frontend_url`, `cookie_domain`, `allowed_emails`, `providers.<slug>.redirect_url` | `AUTH_FRONTEND_URL`, `AUTH_COOKIE_DOMAIN`, `AUTH_ALLOWED_EMAILS`, `<SLUG>_REDIRECT_URL`; credentials env-only (`<SLUG>_CLIENT_ID`/`_SECRET`) |
 | marketdata | `max_seed_pages` | `MARKETDATA_MAX_SEED_PAGES` |
@@ -211,7 +203,7 @@ Both go through request-identifier + request-logging middleware. The `docs/` pac
 | `transport/http/{server,router,middlewares,writer,codec}.go` | `Server`/`Router`, middleware, response writer (+hijack), codec helpers |
 | `transport/http/handlers/health.go` | `/health` |
 | `internal/storage/db.go` · `errors.go` | `DB` wrapper, tx-in-context, schema/table constants, `qualifyTable`, `isUniqueViolation` |
-| `migrations/migrator.go` + `migrations/{postgres,sqlite}/*_init.sql` | Embedded goose runner + mirrored schema |
+| `migrations/migrator.go` + `migrations/postgres/*_init.sql` | Embedded goose runner + schema |
 | `internal/bootstrap/{vendors,accounts,providers}.go` | Startup seeding |
 | `internal/config/config.go` | YAML + env config, APM env export, validation |
 
@@ -220,4 +212,3 @@ Both go through request-identifier + request-logging middleware. The `docs/` pac
 - **Single-instance assumption.** The event bus, the websocket hub and import uploads on
   `disk_storage.base_path` are per process, and start-up recovery fails other instances'
   unfinished work. Running more than one instance at a time is not supported.
-- SQLite is not APM-instrumented (only Postgres goes through `apmsql`).

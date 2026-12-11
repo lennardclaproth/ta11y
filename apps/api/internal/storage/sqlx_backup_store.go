@@ -51,21 +51,21 @@ var (
 func NewSQLXBackupStore(db *DB) *SQLXBackupStore {
 	return &SQLXBackupStore{
 		db:                      db,
-		importsTable:            qualifyTable(db, SchemaImports, TableImports),
-		vendorsTable:            qualifyTable(db, SchemaVendors, TableVendors),
-		cashflowTable:           qualifyTable(db, SchemaCashflow, TableTransactions),
-		ignoreRulesTable:        qualifyTableAs(db, SchemaCashflow, TableIgnoreRules, "cashflow_ignore_rules"),
-		recurringItemsTable:     qualifyTableAs(db, SchemaCashflow, TableRecurringItems, "cashflow_recurring_items"),
-		recurringLinksTable:     qualifyTableAs(db, SchemaCashflow, TableRecurringLinks, "cashflow_recurring_links"),
-		recurringDismissalTable: qualifyTableAs(db, SchemaCashflow, TableRecurringDismissals, "cashflow_recurring_dismissals"),
-		portfolioTable:          qualifyTableAs(db, SchemaPortfolio, TableTransactions, "portfolio_transactions"),
-		classesTable:            qualifyTableAs(db, SchemaAssets, TableAssetClasses, "asset_classes"),
-		itemsTable:              qualifyTableAs(db, SchemaAssets, TableAssetItems, "asset_items"),
-		mutationsTable:          qualifyTableAs(db, SchemaAssets, TableAssetMutations, "asset_mutations"),
-		purchasesTable:          qualifyTableAs(db, SchemaAssets, TableAssetPurchases, "asset_purchases"),
-		listingsTable:           qualifyTable(db, SchemaMarketData, TableListings),
-		eodsTable:               qualifyTable(db, SchemaMarketData, TableEOD),
-		providersTable:          qualifyTable(db, SchemaMarketData, TableProviders),
+		importsTable:            qualifyTable(SchemaImports, TableImports),
+		vendorsTable:            qualifyTable(SchemaVendors, TableVendors),
+		cashflowTable:           qualifyTable(SchemaCashflow, TableTransactions),
+		ignoreRulesTable:        qualifyTable(SchemaCashflow, TableIgnoreRules),
+		recurringItemsTable:     qualifyTable(SchemaCashflow, TableRecurringItems),
+		recurringLinksTable:     qualifyTable(SchemaCashflow, TableRecurringLinks),
+		recurringDismissalTable: qualifyTable(SchemaCashflow, TableRecurringDismissals),
+		portfolioTable:          qualifyTable(SchemaPortfolio, TableTransactions),
+		classesTable:            qualifyTable(SchemaAssets, TableAssetClasses),
+		itemsTable:              qualifyTable(SchemaAssets, TableAssetItems),
+		mutationsTable:          qualifyTable(SchemaAssets, TableAssetMutations),
+		purchasesTable:          qualifyTable(SchemaAssets, TableAssetPurchases),
+		listingsTable:           qualifyTable(SchemaMarketData, TableListings),
+		eodsTable:               qualifyTable(SchemaMarketData, TableEOD),
+		providersTable:          qualifyTable(SchemaMarketData, TableProviders),
 	}
 }
 
@@ -298,7 +298,7 @@ func (s *SQLXBackupStore) PortfolioChecksums(ctx context.Context, checksums []st
 	return s.checksums(ctx, s.portfolioTable, checksums)
 }
 
-// checksumLookupBatch keeps one IN list well under the parameter limits of both dialects.
+// checksumLookupBatch keeps one IN list well under the Postgres parameter limit.
 const checksumLookupBatch = 500
 
 func (s *SQLXBackupStore) checksums(ctx context.Context, table string, checksums []string) (map[string]uuid.UUID, error) {

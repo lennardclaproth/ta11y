@@ -30,8 +30,8 @@ var (
 func NewSQLXCashflowIgnoreRuleStore(db *DB) *SQLXCashflowIgnoreRuleStore {
 	return &SQLXCashflowIgnoreRuleStore{
 		db:                db,
-		tableName:         qualifyTableAs(db, SchemaCashflow, TableIgnoreRules, "cashflow_ignore_rules"),
-		transactionsTable: qualifyTable(db, SchemaCashflow, TableTransactions),
+		tableName:         qualifyTable(SchemaCashflow, TableIgnoreRules),
+		transactionsTable: qualifyTable(SchemaCashflow, TableTransactions),
 	}
 }
 

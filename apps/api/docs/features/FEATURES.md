@@ -377,7 +377,7 @@ sensitive-data redaction, wired through Elastic APM across HTTP and SQL.
 → Details: [Platform operations](%5B018%5D_PLATFORM_OPERATIONS.md)
 
 ### Database bootstrap & migrations
-The service runs goose migrations (mirrored for Postgres and SQLite) and seeds baseline
+The service runs goose migrations (Postgres) and seeds baseline
 records on startup before serving traffic. Configuration is `config.yaml` (or the file named by
 `CONFIG_PATH`) with environment overrides for every deployment-specific value, including
 `PORT`, so one image serves local and hosted deployments.

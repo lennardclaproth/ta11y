@@ -146,9 +146,8 @@ erDiagram
     ACCOUNTS { uuid id PK }
 ```
 
-Physical names: Postgres `assets.accounts` / `assets.classes` / `assets.items` /
-`assets.mutations` / `assets.snapshots`; SQLite `assets_accounts` / `asset_classes` /
-`asset_items` / `asset_mutations` / `asset_snapshots`. The mutations table column is `item_id`
+Physical names: `assets.accounts` / `assets.classes` / `assets.items` /
+`assets.mutations` / `assets.snapshots`. The mutations table column is `item_id`
 (the domain `Mutation.AssetID`); the store aliases it on read/write. Snapshots are unique per
 `(account_id, occurred_at)`.
 
@@ -239,8 +238,7 @@ errors into 500 — see [Refactor state](#refactor-state--not-implemented).)
   a history between them). Because the replay writes the whole class, every command that adds,
   edits or deletes history — deleting an item or a class included — takes a `FOR UPDATE` on the
   class row first (`LockClass`), before reading the history it rewrites. One lock per class
-  leaves no order to reverse, so two of them take turns rather than deadlock; SQLite has no
-  `FOR UPDATE` and serialises writers itself.
+  leaves no order to reverse, so two of them take turns rather than deadlock.
   Only items in a `MANUAL` class can be renamed, deleted or have their history edited.
 - **A stored change holds its own result.** `new_worth` is always `amount` applied to
   `previous_worth` (`worthAfter` in `mutation.go`), on creation and on edit alike. The replay's

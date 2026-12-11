@@ -30,7 +30,7 @@ var (
 func NewSQLXAccountStore(db *DB) *SQLXAccountStore {
 	return &SQLXAccountStore{
 		db:        db,
-		tableName: qualifyTable(db, SchemaAccount, TableAccounts),
+		tableName: qualifyTable(SchemaAccount, TableAccounts),
 	}
 }
 
