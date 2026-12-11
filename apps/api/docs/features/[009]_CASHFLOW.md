@@ -137,8 +137,7 @@ erDiagram
     IMPORTS  { uuid id PK }
 ```
 
-Physical names: Postgres `cashflow.transactions` / `cashflow.accounts`; SQLite `transactions`
-/ `cashflow_accounts`. A partial analytics index covers `(date, direction, tag) WHERE ignored = FALSE`.
+Physical names: `cashflow.transactions` / `cashflow.accounts`. A partial analytics index covers `(date, direction, tag) WHERE ignored = FALSE`.
 Note `cashflow.transactions.account_id` references the projection (`cashflow.accounts.account_id`),
 not `account.accounts` directly. The projection is created on `account.created`, as portfolio's
 and assets' are; accounts that predate that handler got theirs from the

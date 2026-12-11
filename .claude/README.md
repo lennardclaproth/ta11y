@@ -70,7 +70,7 @@ toolchain or an unreadable payload exits 0 rather than breaking the session.
 
 - `/verify` — run the validation matching what changed, then report honestly what passed, failed, or was skipped
 - `/feature <what>` — feature work with the full discipline: feature ID, rules, tests, `FEATURES.md`, `CHANGELOG.md`
-- `/migration <name>` — create a mirrored goose pair (Postgres + SQLite)
+- `/migration <name>` — create a goose migration (Postgres)
 - `/fe-check` — run the frontend type gate and fix what it reports
 
 ## Skills

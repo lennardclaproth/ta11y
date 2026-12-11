@@ -28,7 +28,7 @@ var (
 func NewSQLXVendorStore(db *DB) *SQLXVendorStore {
 	return &SQLXVendorStore{
 		db:        db,
-		tableName: qualifyTable(db, SchemaVendors, TableVendors),
+		tableName: qualifyTable(SchemaVendors, TableVendors),
 	}
 }
 

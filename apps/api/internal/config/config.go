@@ -130,7 +130,6 @@ func (s Server) AllowedOrigins() []string {
 
 type Database struct {
 	ConnStr string `yaml:"connection_string"`
-	Type    string `yaml:"type"`
 }
 
 type APMConfig struct {
@@ -162,9 +161,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Database.ConnStr == "" {
 		return fmt.Errorf("database connection string cannot be empty: set database.connection_string or DATABASE_URL")
-	}
-	if c.Database.Type != "sqlite3" && c.Database.Type != "postgres" {
-		return fmt.Errorf("unsupported database type: %s", c.Database.Type)
 	}
 	if c.Logging.Level != "debug" && c.Logging.Level != "info" && c.Logging.Level != "warn" && c.Logging.Level != "error" {
 		return fmt.Errorf("invalid logging level: %s", c.Logging.Level)
@@ -364,7 +360,6 @@ func (c *Config) applyEnvOverrides() error {
 	}
 
 	overrideString(&c.Server.Environment, "SERVER_ENVIRONMENT")
-	overrideString(&c.Database.Type, "DATABASE_TYPE")
 	overrideString(&c.Database.ConnStr, "DATABASE_URL")
 	overrideString(&c.Logging.Level, "LOG_LEVEL")
 	overrideString(&c.DiskStorage.BasePath, "DISK_STORAGE_PATH")

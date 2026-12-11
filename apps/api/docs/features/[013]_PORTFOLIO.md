@@ -183,8 +183,7 @@ erDiagram
 Key constraints: `ck_portfolio_transactions_import_origin` enforces `IMPORT ⇒ import_id NOT NULL`
 and `MANUAL ⇒ import_id NULL`; `checksum` is unique; position snapshots are unique per
 `(position_id, occurred_at)` and account snapshots per `(account_id, occurred_at)`. Physical
-names: Postgres `portfolio.*`; SQLite `portfolio_accounts` / `portfolio_transactions` /
-`positions` / `position_snapshots` / `portfolio_snapshots`.
+names: `portfolio.*`.
 
 ## Lifecycles
 

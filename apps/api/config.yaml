@@ -9,8 +9,7 @@ server:
     - http://localhost:5199
 
 database:
-  # postgres (deployed / local via deploy/docker/compose.dev.yaml) or sqlite3 (zero-infra local).
-  type: postgres
+  # Postgres: deployed, or local via deploy/docker/compose.dev.yaml (`make db-up`).
   # Holds the database password, so it is not kept here: set DATABASE_URL in apps/api/.env
   # (`make env` seeds it). `make run` / `make dev` and the VS Code launch config load that file.
   connection_string: ""

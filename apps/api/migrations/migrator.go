@@ -13,46 +13,31 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-//go:embed postgres sqlite
+//go:embed postgres
 var migrations embed.FS
 
 type Migrator struct {
-	db       *storage.DB
-	connType storage.ConnectionType
-	log      logging.Logger
+	db  *storage.DB
+	log logging.Logger
 }
 
-func GetFS(connType storage.ConnectionType) fs.FS {
-	var dir string
-	switch connType {
-	case storage.Sqlite:
-		dir = "sqlite"
-	case storage.Postgres:
-		dir = "postgres"
-	default:
-		dir = "sqlite"
-	}
-
-	fsys, err := fs.Sub(migrations, dir)
+// GetFS returns the embedded Postgres migrations.
+func GetFS() fs.FS {
+	fsys, err := fs.Sub(migrations, "postgres")
 	if err != nil {
 		panic(err)
 	}
 	return fsys
 }
 
-func NewMigrator(db *storage.DB, connType storage.ConnectionType, log logging.Logger) *Migrator {
+func NewMigrator(db *storage.DB, log logging.Logger) *Migrator {
 	return &Migrator{
-		db:       db,
-		connType: connType,
-		log:      log,
+		db:  db,
+		log: log,
 	}
 }
 
 func (m *Migrator) EnsureDBExists(ctx context.Context, connStr string) error {
-	if m.connType == storage.Sqlite {
-		return nil
-	}
-
 	// Parse the DSN
 	u, err := url.Parse(connStr)
 	if err != nil {
@@ -100,21 +85,11 @@ func (m *Migrator) EnsureDBExists(ctx context.Context, connStr string) error {
 	return nil
 }
 
-func (m *Migrator) RunMigrations(ctx context.Context, db *storage.DB, connType storage.ConnectionType) error {
-	// Set the correct SQL dialect
-	dialect := goose.DialectSQLite3
-	if connType == storage.Postgres {
-		dialect = goose.DialectPostgres
-	}
-
-	// Get the embedded filesystem for the connection type
-	fsys := GetFS(storage.ConnectionType(connType))
-
-	// Create a new provider with the embedded migrations
+func (m *Migrator) RunMigrations(ctx context.Context) error {
 	provider, err := goose.NewProvider(
-		dialect,
-		db.DB.DB,
-		fsys,
+		goose.DialectPostgres,
+		m.db.DB.DB,
+		GetFS(),
 		goose.WithVerbose(true),
 	)
 	if err != nil {

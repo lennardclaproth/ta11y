@@ -43,12 +43,12 @@ var (
 func NewSQLXPortfolioStore(db *DB) *SQLXPortfolioStore {
 	return &SQLXPortfolioStore{
 		db:                 db,
-		accountsTable:      qualifyTableAs(db, SchemaPortfolio, TableAccounts, "portfolio_accounts"),
-		transactionsTable:  qualifyTableAs(db, SchemaPortfolio, TableTransactions, "portfolio_transactions"),
-		positionsTable:     qualifyTable(db, SchemaPortfolio, TablePositions),
-		posSnapshotsTable:  qualifyTable(db, SchemaPortfolio, TablePosSnapshots),
-		portSnapshotsTable: qualifyTable(db, SchemaPortfolio, TablePortSnapshots),
-		listingsTable:      qualifyTable(db, SchemaMarketData, TableListings),
+		accountsTable:      qualifyTable(SchemaPortfolio, TableAccounts),
+		transactionsTable:  qualifyTable(SchemaPortfolio, TableTransactions),
+		positionsTable:     qualifyTable(SchemaPortfolio, TablePositions),
+		posSnapshotsTable:  qualifyTable(SchemaPortfolio, TablePosSnapshots),
+		portSnapshotsTable: qualifyTable(SchemaPortfolio, TablePortSnapshots),
+		listingsTable:      qualifyTable(SchemaMarketData, TableListings),
 	}
 }
 

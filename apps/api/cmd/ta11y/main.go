@@ -132,18 +132,17 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	connType := storage.ConnectionType(cfg.Database.Type)
-	db := storage.NewDB(cfg.Database.ConnStr, connType)
+	db := storage.NewDB(cfg.Database.ConnStr)
 	defer closeDB(log, db)
 
-	migrator := migrations.NewMigrator(db, connType, log)
+	migrator := migrations.NewMigrator(db, log)
 	if err := migrator.EnsureDBExists(ctx, cfg.Database.ConnStr); err != nil {
 		return fmt.Errorf("ensure database exists: %w", err)
 	}
 	if err := db.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
-	if err := migrator.RunMigrations(ctx, db, connType); err != nil {
+	if err := migrator.RunMigrations(ctx); err != nil {
 		return fmt.Errorf("run migrations: %w", err)
 	}
 

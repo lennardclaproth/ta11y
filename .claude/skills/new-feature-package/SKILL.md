@@ -32,8 +32,8 @@ the real boundary — change the boundary. Do not add a transport-side interface
 4. **The method** on `Commands` or `Queries`: `ctx` first, account id explicit. Enforce domain
    invariants here, not in the handler.
 5. **Storage implementation** in `internal/storage/sqlx_<aggregate>_store.go`. Use
-   `db.GetExecutor(ctx)` so it works inside `DB.WithTx`, `qualifyTable` for the Postgres schema
-   prefix (SQLite gets the flattened bare name), and the existing rebind, duplicate-key and
+   `db.GetExecutor(ctx)` so it works inside `DB.WithTx`, `qualifyTable` for the schema prefix,
+   and the existing rebind, duplicate-key and
    `sql.ErrNoRows` handling. Add the `var _` assertion.
 6. **Events**, if other features must react: define the payload in the feature's `events.go`,
    publish from `Commands`, and register the subscriber in the startup wiring — not by chaining a

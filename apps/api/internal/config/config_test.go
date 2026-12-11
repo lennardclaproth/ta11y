@@ -63,8 +63,7 @@ func validConfigForValidation() Config {
 			Port:        6060,
 		},
 		Database: Database{
-			ConnStr: "sqlite://tmp.db",
-			Type:    "sqlite3",
+			ConnStr: "postgres://localhost:5432/ta11y",
 		},
 		Logging: Logging{
 			Level: "info",
