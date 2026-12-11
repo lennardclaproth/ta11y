@@ -109,7 +109,8 @@ type ConsentDetailsResponse struct {
 }
 
 // ConsentDetails validates an authorization request for the signed-in person and returns
-// what the consent screen shows.
+// what the consent screen shows. A client shown to a person is kept from then on, so
+// denying or abandoning the connection does not get its registration swept.
 //
 // @Summary     Describe a connection request
 // @Description Validates an authorization request and returns the client and scopes for the consent screen.
@@ -122,7 +123,7 @@ type ConsentDetailsResponse struct {
 // @Failure     400 {object} OAuthErrorResponse
 // @Failure     401 {object} map[string]string
 // @Router      /oauth/consent [get]
-func ConsentDetails(log logging.Logger, queries *connector.Queries) http.Handler {
+func ConsentDetails(log logging.Logger, queries *connector.Queries, commands *connector.Commands) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := httpx.AccountID(w, r); !ok {
 			return
@@ -137,6 +138,7 @@ func ConsentDetails(log logging.Logger, queries *connector.Queries) http.Handler
 			writeConsentError(w, r, log, "consent details", err)
 			return
 		}
+		commands.MarkPresented(r.Context(), req.Client.ID)
 		_ = httpx.JSONEncode(w, http.StatusOK, ConsentDetailsResponse{
 			ClientID:     req.Client.ID.String(),
 			ClientName:   req.Client.Name,

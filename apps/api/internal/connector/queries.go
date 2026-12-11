@@ -11,7 +11,6 @@ import (
 
 	"github.com/lennardclaproth/ta11y/internal/account"
 	"github.com/lennardclaproth/ta11y/internal/auth"
-	"github.com/lennardclaproth/ta11y/internal/logging"
 )
 
 // QueryStore reads clients, grants and tokens.
@@ -59,13 +58,12 @@ type Queries struct {
 	qs       QueryStore
 	admit    admission
 	resource string
-	log      logging.Logger
 }
 
 // NewQueries creates connector read-side use cases. resource is the MCP endpoint's URL,
 // the only audience tokens are issued for; allowEmail is the sign-in allowlist.
-func NewQueries(qs QueryStore, accounts *account.Queries, allowEmail auth.EmailAllowFunc, resource string, log logging.Logger) *Queries {
-	return &Queries{qs: qs, admit: newAdmission(accounts, allowEmail), resource: resource, log: log}
+func NewQueries(qs QueryStore, accounts *account.Queries, allowEmail auth.EmailAllowFunc, resource string) *Queries {
+	return &Queries{qs: qs, admit: newAdmission(accounts, allowEmail), resource: resource}
 }
 
 // Resource returns the MCP endpoint's URL.

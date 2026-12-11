@@ -260,7 +260,7 @@ func enableConnector(ctx context.Context, cfg *config.Config, app *application, 
 		endpoints:        endpoints,
 		trustedProxyHops: cfg.MCP.TrustedProxyHops,
 		commands:         connector.NewCommands(app.connectorStore, app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
-		queries:          connector.NewQueries(app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
+		queries:          connector.NewQueries(app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource),
 	}
 	log.Info(ctx, "mcp connector enabled", "mcp_url", endpoints.Resource, "issuer", endpoints.Issuer)
 }
@@ -690,7 +690,7 @@ func registerConnectorRoutes(app *application, public, protected func(string, ht
 	public("GET /oauth/authorize", connectorhttp.Authorize(app.log, c.queries, c.endpoints, app.frontendURL))
 	public("POST /oauth/token", connectorhttp.Token(app.log, c.commands))
 	public("POST /oauth/revoke", connectorhttp.Revoke(app.log, c.commands))
-	protected("GET /oauth/consent", connectorhttp.ConsentDetails(app.log, c.queries))
+	protected("GET /oauth/consent", connectorhttp.ConsentDetails(app.log, c.queries, c.commands))
 	protected("POST /oauth/consent", connectorhttp.ConsentDecision(app.log, c.queries, c.commands, c.endpoints))
 
 	protected("GET /connected-apps", connectorhttp.GetConnectedApps(app.log, c.queries))

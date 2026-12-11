@@ -113,6 +113,9 @@ known. With `server.web_dir` set the URL defaults to `auth.frontend_url` + `/api
 ## Gaps / not implemented
 
 - Export/import ([037]) carries the tag source and the app's name, not its client id.
+- A registration no signed-in person was ever shown on the consent screen, and that never
+  connected, is swept after 7 days. An app that kept such an id (closed before signing in) gets
+  an "unknown client_id" page and has to be removed and added again.
 - Disconnecting an app does not undo the tags it set; there is no per-batch undo.
 - Registration is open; the only limits are the hourly caps. With `trusted_proxy_hops` at 0
   behind a proxy, every caller shares the proxy's address and the per-caller cap acts as a

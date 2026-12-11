@@ -78,8 +78,8 @@ func TestParseIDs(t *testing.T) {
 		t.Fatal("a malformed id must be refused")
 	}
 	id := uuid.New()
-	got, err := parseIDs([]string{id.String()})
+	got, err := parseIDs([]string{id.String(), " " + id.String()})
 	if err != nil || len(got) != 1 || got[0] != id {
-		t.Fatalf("parseIDs = %v, %v", got, err)
+		t.Fatalf("parseIDs = %v, %v; want the repeated id once", got, err)
 	}
 }

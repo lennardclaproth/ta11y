@@ -178,12 +178,16 @@ func TestCashflowTagSourceIsRecordedAndFiltered(t *testing.T) {
 	}
 }
 
-// The sweep removes registrations that never led to a connection, and only those.
+// The sweep removes registrations nobody was ever shown or connected, and only those.
 func TestConnectorDeleteUnusedClientsKeepsConnectedOnes(t *testing.T) {
 	db := newTestDB(t)
 	accountID := seedAccount(t, db, "me", "me@example.com")
 	store := storage.NewSQLXConnectorStore(db)
 	unused := seedOAuthClient(t, store, "Abandoned")
+	denied := seedOAuthClient(t, store, "ChatGPT")
+	if err := store.MarkClientPresented(t.Context(), denied.ID, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
 	connected := seedOAuthClient(t, store, "Claude")
 	grantID, _ := seedGrantWithTokens(t, store, accountID, connected.ID)
 	if _, err := store.RevokeGrant(t.Context(), accountID, grantID, time.Now().UTC()); err != nil {
@@ -199,5 +203,8 @@ func TestConnectorDeleteUnusedClientsKeepsConnectedOnes(t *testing.T) {
 	}
 	if got, _ := store.GetClient(t.Context(), connected.ID); got == nil {
 		t.Fatal("a client that was connected once must stay, so its id keeps working")
+	}
+	if got, _ := store.GetClient(t.Context(), denied.ID); got == nil {
+		t.Fatal("a client shown on the consent screen must stay, so its id keeps working")
 	}
 }

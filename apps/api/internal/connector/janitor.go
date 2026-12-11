@@ -10,8 +10,9 @@ import (
 const (
 	// SweepInterval is how often lapsed codes and tokens are removed.
 	SweepInterval = 6 * time.Hour
-	// UnusedClientTTL is how long a registered client that never got a grant is kept.
-	// Registration is open, so abandoned and bogus registrations would otherwise pile up.
+	// UnusedClientTTL is how long a registered client is kept that no signed-in person
+	// was ever shown and that never got a grant. Registration is open, so abandoned and
+	// bogus registrations would otherwise pile up.
 	UnusedClientTTL = 7 * 24 * time.Hour
 )
 

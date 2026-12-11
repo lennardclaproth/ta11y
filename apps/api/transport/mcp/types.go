@@ -125,13 +125,19 @@ func parseIDs(raw []string) ([]uuid.UUID, error) {
 	if len(raw) > maxIDsPerCall {
 		return nil, fmt.Errorf("at most %d ids per call", maxIDsPerCall)
 	}
+	// Repeated ids are dropped, so the matched count a tool reports is the number of
+	// distinct transactions it addressed.
 	ids := make([]uuid.UUID, 0, len(raw))
+	seen := make(map[uuid.UUID]bool, len(raw))
 	for _, value := range raw {
 		id, err := uuid.Parse(strings.TrimSpace(value))
 		if err != nil {
 			return nil, fmt.Errorf("%q is not a transaction id", value)
 		}
-		ids = append(ids, id)
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
 	}
 	return ids, nil
 }

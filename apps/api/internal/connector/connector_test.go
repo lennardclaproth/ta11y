@@ -92,6 +92,10 @@ func (s *memoryStore) TouchGrant(_ context.Context, id uuid.UUID, at time.Time) 
 	return nil
 }
 
+func (s *memoryStore) MarkClientPresented(_ context.Context, _ uuid.UUID, _ time.Time) error {
+	return nil
+}
+
 func (s *memoryStore) CreateTokens(_ context.Context, tokens []*Token) error {
 	for _, token := range tokens {
 		copied := *token
@@ -200,7 +204,7 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{
 		store:    store,
 		commands: NewCommands(store, store, accounts, allow, testResource, log),
-		queries:  NewQueries(store, accounts, allow, testResource, log),
+		queries:  NewQueries(store, accounts, allow, testResource),
 		account:  acc.ID,
 		allowed:  &allowed,
 	}

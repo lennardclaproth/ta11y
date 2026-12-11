@@ -152,6 +152,13 @@ func (s *SQLXConnectorStore) UpsertGrant(ctx context.Context, grant *connector.G
 	return id, err
 }
 
+// MarkClientPresented records when a client was first shown on the consent screen.
+func (s *SQLXConnectorStore) MarkClientPresented(ctx context.Context, id uuid.UUID, at time.Time) error {
+	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET presented_at = ? WHERE id = ? AND presented_at IS NULL`, s.clientsTable))
+	_, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, at, id)
+	return err
+}
+
 // TouchGrant records that a grant was used.
 func (s *SQLXConnectorStore) TouchGrant(ctx context.Context, id uuid.UUID, at time.Time) error {
 	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET last_used_at = ? WHERE id = ?`, s.grantsTable))
@@ -316,13 +323,15 @@ func (s *SQLXConnectorStore) ListConnectedApps(ctx context.Context, accountID uu
 	return apps, nil
 }
 
-// DeleteUnusedClients removes clients registered before the cutoff that never got a
-// grant. Registration is open, so these are abandoned or bogus registrations; a client
-// that was ever connected stays, revoked or not, so its id keeps working.
+// DeleteUnusedClients removes clients registered before the cutoff that no signed-in
+// person ever saw on the consent screen and that never got a grant. Registration is
+// open, so these are abandoned or bogus registrations. A client that was presented or
+// connected stays, denied, revoked or not, so the id its app keeps reusing still works.
 func (s *SQLXConnectorStore) DeleteUnusedClients(ctx context.Context, createdBefore time.Time) (int64, error) {
 	query := s.db.Rebind(fmt.Sprintf(`
 		DELETE FROM %s c
 		WHERE c.created_at < ?
+		  AND c.presented_at IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM %s g WHERE g.client_id = c.id)
 	`, s.clientsTable, s.grantsTable))
 	res, err := s.db.GetExecutor(ctx).ExecContext(ctx, query, createdBefore)

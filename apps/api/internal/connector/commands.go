@@ -38,6 +38,9 @@ type CommandStore interface {
 	RevokeGrant(ctx context.Context, accountID, grantID uuid.UUID, at time.Time) (int, error)
 	// TouchGrant records that a grant was used.
 	TouchGrant(ctx context.Context, id uuid.UUID, at time.Time) error
+	// MarkClientPresented records when a client was first shown on the consent screen;
+	// later calls leave that time alone.
+	MarkClientPresented(ctx context.Context, id uuid.UUID, at time.Time) error
 }
 
 // refreshReuseGrace is how long after a refresh token was rotated presenting it again
@@ -71,6 +74,16 @@ func (c *Commands) RecordUse(ctx context.Context, access *Access) {
 	}
 	if err := c.cs.TouchGrant(ctx, access.GrantID, now); err != nil {
 		c.log.Warn(ctx, "connector: failed recording grant use", "grant_id", access.GrantID.String(), "error", err.Error())
+	}
+}
+
+// MarkPresented records that a signed-in person was shown the client on the consent
+// screen, which keeps it out of the sweep of unused registrations. Only an allowlisted
+// person reaches the screen, so anonymous callers cannot use this to keep their
+// registrations. A failure is logged and never stops the consent screen.
+func (c *Commands) MarkPresented(ctx context.Context, clientID uuid.UUID) {
+	if err := c.cs.MarkClientPresented(ctx, clientID, time.Now().UTC()); err != nil {
+		c.log.Warn(ctx, "connector: failed recording that a client was presented", "client_id", clientID.String(), "error", err.Error())
 	}
 }
 

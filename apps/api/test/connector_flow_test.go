@@ -59,7 +59,7 @@ func newConnectorServer(t *testing.T) *connectorServer {
 	accounts := account.NewQueries(storage.NewSQLXAccountStore(db))
 	allow := func(string) bool { return true }
 	commands := connector.NewCommands(store, store, accounts, allow, endpoints.Resource, log)
-	queries := connector.NewQueries(store, accounts, allow, endpoints.Resource, log)
+	queries := connector.NewQueries(store, accounts, allow, endpoints.Resource)
 
 	cashflowStore := storage.NewSQLXCashflowStore(db)
 	ruleStore := storage.NewSQLXCashflowIgnoreRuleStore(db)
@@ -76,7 +76,7 @@ func newConnectorServer(t *testing.T) *connectorServer {
 	mux.Handle("GET /oauth/authorize", connectorhttp.Authorize(log, queries, endpoints, flowFrontendURL))
 	mux.Handle("POST /oauth/token", connectorhttp.Token(log, commands))
 	mux.Handle("POST /oauth/revoke", connectorhttp.Revoke(log, commands))
-	mux.Handle("GET /oauth/consent", signedIn(connectorhttp.ConsentDetails(log, queries)))
+	mux.Handle("GET /oauth/consent", signedIn(connectorhttp.ConsentDetails(log, queries, commands)))
 	mux.Handle("POST /oauth/consent", signedIn(connectorhttp.ConsentDecision(log, queries, commands, endpoints)))
 	mux.Handle("GET /connected-apps", signedIn(connectorhttp.GetConnectedApps(log, queries)))
 	mux.Handle("DELETE /connected-apps/{app_id}", signedIn(connectorhttp.RevokeConnectedApp(log, commands)))

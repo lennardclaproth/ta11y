@@ -108,12 +108,15 @@ export function takeReturnPath(): string | null {
  * The in-app path a sign-in should return to, from the sign-in page's `redirect` parameter.
  * The value is resolved by the URL parser and taken only when it stays on this origin, so
  * the parameter can never send someone off the app. Whitespace, control characters and
- * backslashes are refused first: the parser drops tabs and newlines and reads `\` as `/`,
- * which would turn `/<tab>/host` into `//host`.
+ * backslashes are refused in the path first: the parser drops tabs and newlines and reads
+ * `\` as `/`, which would turn `/<tab>/host` into `//host`. The query and fragment are
+ * left alone -- a client's `state` may carry a raw backslash -- since they cannot change
+ * the origin.
  */
 export function returnPath(raw: string | null): string | null {
 	if (typeof window === 'undefined' || !raw || !raw.startsWith('/')) return null;
-	if ([...raw].some((c) => c <= ' ' || c === '\u007f' || c === '\\')) return null;
+	const path = raw.split(/[?#]/, 1)[0];
+	if ([...path].some((c) => c <= ' ' || c === '\u007f' || c === '\\')) return null;
 	let url: URL;
 	try {
 		url = new URL(raw, window.location.origin);
