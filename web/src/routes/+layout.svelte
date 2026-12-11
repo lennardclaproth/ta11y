@@ -5,7 +5,8 @@
 
 	import Spinner from '$lib/components/atoms/spinner/Spinner.svelte';
 	import { accountStore } from '$lib/stores/account.svelte';
-	import { signInHref } from '$lib/services/auth';
+	import { signInHref, takeReturnPath } from '$lib/services/auth';
+	import { goto } from '$app/navigation';
 
 	let { children } = $props();
 
@@ -20,6 +21,12 @@
 			// redirects on a 401 from any later request, which covers a session lapsing.
 			if (accountStore.isEmpty) {
 				window.location.assign(signInHref());
+				return;
+			}
+			// A fresh sign-in lands on the root; go on to the page it was started from.
+			if (accountStore.hasAccount && page.url.pathname === '/') {
+				const back = takeReturnPath();
+				if (back && back !== '/') void goto(back, { replaceState: true });
 			}
 		});
 	});

@@ -10,6 +10,7 @@
     listProviders,
     loginUrl,
     providerLabel,
+    rememberReturnPath,
     returnPath,
     signInErrorMessage
   } from '$lib/services/auth';
@@ -77,7 +78,8 @@
       {:else if providers}
         {#each providers as provider (provider)}
           <a
-            href={loginUrl(provider, returnTo)}
+            href={loginUrl(provider)}
+            onclick={() => rememberReturnPath(returnTo)}
             data-sveltekit-reload
             class="inline-flex w-full items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
           >

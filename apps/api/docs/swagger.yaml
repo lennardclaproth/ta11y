@@ -3256,10 +3256,6 @@ paths:
         name: provider
         required: true
         type: string
-      - description: Absolute URL on the frontend's origin to return to after sign-in
-        in: query
-        name: redirect
-        type: string
       responses:
         "302":
           description: Redirect to the identity provider

@@ -80,7 +80,7 @@ func Authorize(log logging.Logger, queries *connector.Queries, endpoints Endpoin
 				return
 			}
 			body, _, _ := toOAuthError(err)
-			http.Redirect(w, r, clientRedirect(req, endpoints, map[string]string{
+			http.Redirect(w, r, clientRedirect(req, endpoints, map[string]string{ //nolint:gosec // req carries only a redirect URI the client registered; ValidateAuthorization returns no request otherwise
 				"error":             body.Error,
 				"error_description": body.ErrorDescription,
 			}), http.StatusFound)

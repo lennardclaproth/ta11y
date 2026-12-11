@@ -171,6 +171,9 @@ func mustDialWS(t *testing.T, hub *Hub, accountID uuid.UUID) *websocket.Conn {
 
 	wsURL := fmt.Sprintf("ws%s/ws/accounts/%s", strings.TrimPrefix(server.URL, "http"), accountID.String())
 	conn, resp, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if resp != nil {
+		defer func() { _ = resp.Body.Close() }()
+	}
 	if err != nil {
 		if resp != nil {
 			t.Fatalf("dial failed: %v status=%d", err, resp.StatusCode)
@@ -217,6 +220,9 @@ func TestHub_RejectsAnAccountThatIsNotTheSessions(t *testing.T) {
 
 	wsURL := fmt.Sprintf("ws%s/ws/accounts/%s", strings.TrimPrefix(server.URL, "http"), someoneElse.String())
 	conn, resp, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if resp != nil {
+		defer func() { _ = resp.Body.Close() }()
+	}
 	if err == nil {
 		_ = conn.Close()
 		t.Fatal("expected the handshake to be refused for another account")
@@ -244,6 +250,9 @@ func TestHub_RejectsAnUnauthenticatedConnection(t *testing.T) {
 
 	wsURL := fmt.Sprintf("ws%s/ws/accounts/%s", strings.TrimPrefix(server.URL, "http"), uuid.New().String())
 	conn, resp, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if resp != nil {
+		defer func() { _ = resp.Body.Close() }()
+	}
 	if err == nil {
 		_ = conn.Close()
 		t.Fatal("expected the handshake to be refused without a session")

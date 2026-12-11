@@ -64,11 +64,28 @@ export async function logout(): Promise<void> {
  * The URL that starts a sign-in. It is a full page navigation rather than a fetch: the
  * flow is a redirect to the identity provider and back, which XHR cannot follow.
  */
-export function loginUrl(provider: string, returnTo: string | null = null): string {
-	const url = `${apiBaseUrl}/auth/${encodeURIComponent(provider)}/login`;
-	if (!returnTo || typeof window === 'undefined') return url;
-	// The API only honours a return address on the app's own origin, so it is sent whole.
-	return `${url}?redirect=${encodeURIComponent(window.location.origin + returnTo)}`;
+export function loginUrl(provider: string): string {
+	return `${apiBaseUrl}/auth/${encodeURIComponent(provider)}/login`;
+}
+
+const returnPathKey = 'ta11y.signInReturnPath';
+
+/**
+ * Remembers the page to come back to once signed in. The API always lands a fresh sign-in
+ * on the app's root (it carries no return address), so the app keeps it itself.
+ */
+export function rememberReturnPath(path: string | null): void {
+	if (typeof window === 'undefined') return;
+	if (path) sessionStorage.setItem(returnPathKey, path);
+	else sessionStorage.removeItem(returnPathKey);
+}
+
+/** The remembered return page, handed out once and checked again on the way out. */
+export function takeReturnPath(): string | null {
+	if (typeof window === 'undefined') return null;
+	const path = returnPath(sessionStorage.getItem(returnPathKey));
+	sessionStorage.removeItem(returnPathKey);
+	return path;
 }
 
 /**

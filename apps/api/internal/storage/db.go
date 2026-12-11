@@ -43,7 +43,7 @@ const (
 	TableOAuthClients    = "oauth_clients"
 	TableOAuthGrants     = "oauth_grants"
 	TableOAuthCodes      = "oauth_codes"
-	TableOAuthTokens     = "oauth_tokens"
+	TableOAuthTokens     = "oauth_tokens" //nolint:gosec // a table name, not a credential
 	TablePositions       = "positions"
 	TablePosSnapshots    = "position_snapshots"
 	TablePortSnapshots   = "portfolio_snapshots"
@@ -97,7 +97,7 @@ func (db *DB) WithTx(ctx context.Context, fn func(ctx context.Context) error) er
 	ctxTx := context.WithValue(ctx, transactionContextKey, tx)
 	if err := fn(ctxTx); err != nil {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			return fmt.Errorf("db: rollback tx: %w (original error: %v)", rollbackErr, err)
+			return fmt.Errorf("db: rollback tx: %w (original error: %w)", rollbackErr, err)
 		}
 		return err
 	}

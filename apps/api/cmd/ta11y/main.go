@@ -547,7 +547,7 @@ func registerRoutes(router *apphttp.Router, app *application) {
 	public("GET /auth/providers", authhttp.Providers(app.authRegistry))
 	public("GET /auth/me", authhttp.Me(app.log, app.authQueries))
 	public("POST /auth/logout", authhttp.Logout(app.log, app.authCommands, app.authCookies))
-	public("GET /auth/{provider}/login", authhttp.Login(app.log, app.authRegistry, app.authCookies, app.frontendURL))
+	public("GET /auth/{provider}/login", authhttp.Login(app.log, app.authRegistry, app.authCookies))
 	public("GET /auth/{provider}/callback", authhttp.Callback(app.log, app.authRegistry, app.authCommands, app.authCookies, app.frontendURL))
 
 	protected("GET /ws/accounts/{account_id}", app.hub.Handler())

@@ -80,7 +80,7 @@ func verifier(log logging.Logger, queries *connector.Queries) auth.TokenVerifier
 		access, err := queries.ResolveAccessToken(ctx, token)
 		if err != nil {
 			if errors.Is(err, connector.ErrTokenInvalid) {
-				return nil, fmt.Errorf("%w: %v", auth.ErrInvalidToken, err)
+				return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
 			}
 			log.Error(ctx, "mcp: failed to verify access token", err)
 			return nil, errors.New("failed to verify access token")

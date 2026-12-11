@@ -59,7 +59,7 @@ func (p *DegiroParser) ParseAll(rc io.ReadCloser) (iter.Seq2[int, portfolio.Tran
 		rowNumber := 1
 		for {
 			record, err := reader.Read()
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				return
 			}
 			if err != nil {

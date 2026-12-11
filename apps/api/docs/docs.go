@@ -1492,12 +1492,6 @@ const docTemplate = `{
                         "name": "provider",
                         "in": "path",
                         "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Absolute URL on the frontend's origin to return to after sign-in",
-                        "name": "redirect",
-                        "in": "query"
                     }
                 ],
                 "responses": {

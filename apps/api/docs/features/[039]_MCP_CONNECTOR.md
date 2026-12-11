@@ -41,8 +41,9 @@ Four tables in the `account` schema (migration `20261211120000_mcp_connector.sql
    `resource`. A bad client or redirect URI is answered on the spot; any other error goes back to
    the client's redirect. A valid request is forwarded to the web app's `/connect`.
 5. `/connect` needs a session — without one the layout sends the person to sign in and back
-   (`/login?redirect=…` → `/auth/{provider}/login?redirect=…`, honoured only on the frontend's
-   origin). It shows the client's self-chosen name, the host it redirects to, and the scopes.
+   (`/login?redirect=…`). The API carries no return address — a sign-in always lands on the app's
+   root — so the web app keeps the same-origin path in `sessionStorage` and goes on to it once
+   the session loads. It shows the client's self-chosen name, the host it redirects to, and the scopes.
 6. Allow/Deny is `POST /oauth/consent`: a session-cookie request behind the normal origin check,
    JSON only, and the whole request is validated again. It answers where to send the browser: the
    client's redirect with a code (plus `state` and `iss`) or with `access_denied`.

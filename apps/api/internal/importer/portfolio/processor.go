@@ -70,7 +70,7 @@ func (p *Processor) Process(ctx context.Context, imp *importer.Import) (importer
 		// server-side failure worth retrying, and answering it with "upload a different
 		// file" would send the user the wrong way.
 		if errors.Is(err, parsers.ErrMissingHeader) {
-			return importer.ProcessResult{}, fmt.Errorf("%w: %v", importer.ErrImportFileNotRecognised, err)
+			return importer.ProcessResult{}, fmt.Errorf("%w: %w", importer.ErrImportFileNotRecognised, err)
 		}
 		return importer.ProcessResult{}, fmt.Errorf("parse csv: %w", err)
 	}
