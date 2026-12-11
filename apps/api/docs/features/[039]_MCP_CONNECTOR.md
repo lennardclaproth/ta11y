@@ -116,7 +116,8 @@ known. With `server.web_dir` set the URL defaults to `auth.frontend_url` + `/api
 - Disconnecting an app does not undo the tags it set; there is no per-batch undo.
 - Registration is open; the only limits are the hourly caps. With `trusted_proxy_hops` at 0
   behind a proxy, every caller shares the proxy's address and the per-caller cap acts as a
-  10-per-hour global cap. Cloud Run is expected to need 1; not verified there.
+  10-per-hour global cap. Terraform sets 1 for Cloud Run (domain mapping, no load balancer);
+  not yet verified against a live request.
 - `openid-configuration` serves the RFC 8414 document: ta11y issues no ID tokens, so the
   OIDC-only fields are absent. MCP clients try `oauth-authorization-server` first.
 - No `frame-ancestors` header in development, where Vite serves the web app.
