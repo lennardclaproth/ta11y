@@ -10,23 +10,28 @@
 
 	let { children } = $props();
 
-	// The sign-in page is the one route that must render without a session.
+	// The sign-in page renders without a session at all. The root is the public landing page
+	// for a signed-out visitor and the way into the app for a signed-in one.
 	const isSignInRoute = $derived(page.url.pathname === '/login');
+	const isLandingRoute = $derived(page.url.pathname === '/');
 
 	$effect(() => {
 		if (isSignInRoute) return;
 		void accountStore.ensureLoaded().then(() => {
+			// Read where the visitor is now, not where they were when the session was asked for.
+			const onLanding = window.location.pathname === '/';
 			// A signed-out visitor is sent to sign in, and brought back here afterwards (the
 			// consent page of a connecting AI app relies on that). `accountStore` also
 			// redirects on a 401 from any later request, which covers a session lapsing.
+			// On the landing page a signed-out visitor stays.
 			if (accountStore.isEmpty) {
-				window.location.assign(signInHref());
+				if (!onLanding) window.location.assign(signInHref());
 				return;
 			}
-			// A fresh sign-in lands on the app's start page, wherever that redirects to; go on
-			// to the page the sign-in was started from.
+			// A fresh sign-in lands on the root; go on to the page the sign-in was started
+			// from, or into the app.
 			if (accountStore.hasAccount) {
-				const back = takeReturnPath();
+				const back = takeReturnPath() ?? (onLanding ? '/cashflow' : null);
 				if (back && back !== page.url.pathname + page.url.search) {
 					void goto(back, { replaceState: true });
 				}
@@ -39,6 +44,14 @@
 
 {#if isSignInRoute}
 	{@render children()}
+{:else if isLandingRoute && (accountStore.isEmpty || accountStore.failed)}
+	<!-- The landing page needs no API, so an unreachable server does not hide it. A
+	     signed-in visitor falls through to the spinner while being sent into the app. -->
+	{@render children()}
+{:else if isLandingRoute}
+	<main class="flex min-h-screen items-center justify-center" aria-busy="true">
+		<Spinner size="lg" class="text-slate-400" />
+	</main>
 {:else if accountStore.hasAccount}
 	{@render children()}
 {:else if accountStore.failed}

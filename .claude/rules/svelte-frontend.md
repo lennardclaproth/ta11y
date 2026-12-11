@@ -50,8 +50,9 @@ The dev server for previews is the `web` config in `.claude/launch.json` (port 5
   `GET /auth/me`; use it for `isAdmin`, the displayed email, and `signOut()`. `GET /accounts` is
   admin-only and is not part of the bootstrap path.
 - Every request sends `credentials: 'include'`. A 401 from any request routes to `/login` via
-  `setUnauthorizedHandler`; the root layout awaits the session and guards every route. `/login` is
-  the one route that renders without a session.
+  `setUnauthorizedHandler`; the root layout awaits the session and guards every route. `/login`
+  renders without a session, and `/` shows the public landing page to a signed-out visitor
+  ([040]).
 
 ## Errors
 

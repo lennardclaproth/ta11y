@@ -448,3 +448,12 @@ standalone on fixtures when no API URL is configured. Most application logic sti
 Go backend.
 
 → Details: [Web app](%5B020%5D_WEB_APP.md)
+
+### Landing page [040]
+A signed-out visitor who opens the root gets a public landing page instead of being sent to sign
+in: three questions — where did my money go, how did my investments do, is my wealth growing —
+each answered by an annotated capture of the page that answers it, then the AI connector, what
+ta11y never asks for, and a sign-in. A signed-in visitor goes straight on into the app. Access
+stays invitation-only, so every call to action is **Sign in**.
+
+→ Details: [Landing page](%5B040%5D_LANDING_PAGE.md)

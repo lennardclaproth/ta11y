@@ -46,8 +46,8 @@ boundaries, the four-file component anatomy, and the shared prop vocabulary.
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Redirects to `/cashflow` (`+page.ts`) |
-| `/login` | The one route that renders without a session |
+| `/` | Public landing page for a signed-out visitor; a signed-in one goes on to `/cashflow` ([040]) |
+| `/login` | Renders without a session, like the landing page |
 | `/cashflow` | Analytics, transactions table, tagging, manual entry |
 | `/portfolio` | Positions, snapshots, manual transactions, rebuild |
 | `/assets` | Asset classes and worth tracking |
