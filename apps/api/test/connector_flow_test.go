@@ -72,7 +72,7 @@ func newConnectorServer(t *testing.T) *connectorServer {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("POST /oauth/register", connectorhttp.RegisterClient(log, commands))
+	mux.Handle("POST /oauth/register", connectorhttp.RegisterClient(log, commands, 0))
 	mux.Handle("GET /oauth/authorize", connectorhttp.Authorize(log, queries, endpoints, flowFrontendURL))
 	mux.Handle("POST /oauth/token", connectorhttp.Token(log, commands))
 	mux.Handle("POST /oauth/revoke", connectorhttp.Revoke(log, commands))
@@ -82,6 +82,7 @@ func newConnectorServer(t *testing.T) *connectorServer {
 	mux.Handle("DELETE /connected-apps/{app_id}", signedIn(connectorhttp.RevokeConnectedApp(log, commands)))
 	mux.Handle("/mcp", mcptransport.NewHandler(log, mcptransport.Deps{
 		Connector:        queries,
+		ConnectorUse:     commands,
 		CashflowQueries:  cashflow.NewQueries(cashflowStore, ruleStore),
 		CashflowCommands: cashflow.NewCommands(cashflowStore, cashflowStore, ruleStore, ruleStore, accounts),
 	}, "test", endpoints.ResourceMetadata))

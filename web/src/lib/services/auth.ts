@@ -71,32 +71,57 @@ export function loginUrl(provider: string): string {
 const returnPathKey = 'ta11y.signInReturnPath';
 
 /**
+ * How long a remembered return page stays valid. A sign-in takes a minute at most; a page
+ * left behind by an abandoned attempt must not hijack a later sign-in in the same tab.
+ */
+const returnPathMaxAgeMs = 10 * 60 * 1000;
+
+/**
  * Remembers the page to come back to once signed in. The API always lands a fresh sign-in
  * on the app's root (it carries no return address), so the app keeps it itself.
  */
-export function rememberReturnPath(path: string | null): void {
+export function rememberReturnPath(path: string): void {
 	if (typeof window === 'undefined') return;
-	if (path) sessionStorage.setItem(returnPathKey, path);
-	else sessionStorage.removeItem(returnPathKey);
+	sessionStorage.setItem(returnPathKey, JSON.stringify({ path, at: Date.now() }));
 }
 
-/** The remembered return page, handed out once and checked again on the way out. */
+/**
+ * The remembered return page, handed out once and checked again on the way out. One
+ * remembered longer ago than returnPathMaxAgeMs is dropped.
+ */
 export function takeReturnPath(): string | null {
 	if (typeof window === 'undefined') return null;
-	const path = returnPath(sessionStorage.getItem(returnPathKey));
+	const stored = sessionStorage.getItem(returnPathKey);
 	sessionStorage.removeItem(returnPathKey);
-	return path;
+	if (!stored) return null;
+	try {
+		const { path, at } = JSON.parse(stored) as { path?: unknown; at?: unknown };
+		if (typeof path !== 'string' || typeof at !== 'number') return null;
+		if (Date.now() - at > returnPathMaxAgeMs) return null;
+		return returnPath(path);
+	} catch {
+		return null;
+	}
 }
 
 /**
  * The in-app path a sign-in should return to, from the sign-in page's `redirect` parameter.
- * Only a same-origin path is taken -- `//host` and anything absolute are not -- so the
- * parameter can never send someone off the app.
+ * The value is resolved by the URL parser and taken only when it stays on this origin, so
+ * the parameter can never send someone off the app. Whitespace, control characters and
+ * backslashes are refused first: the parser drops tabs and newlines and reads `\` as `/`,
+ * which would turn `/<tab>/host` into `//host`.
  */
 export function returnPath(raw: string | null): string | null {
-	if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
-	if (raw === '/login' || raw.startsWith('/login?')) return null;
-	return raw;
+	if (typeof window === 'undefined' || !raw || !raw.startsWith('/')) return null;
+	if ([...raw].some((c) => c <= ' ' || c === '\u007f' || c === '\\')) return null;
+	let url: URL;
+	try {
+		url = new URL(raw, window.location.origin);
+	} catch {
+		return null;
+	}
+	if (url.origin !== window.location.origin || url.pathname === '/login') return null;
+	return url.pathname + url.search + url.hash;
 }
 
 /** The sign-in page, carrying the current page to come back to after signing in. */

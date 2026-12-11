@@ -36,15 +36,17 @@ Four tables in the `account` schema (migration `20261211120000_mcp_connector.sql
 3. It registers itself (RFC 7591): public clients only (`token_endpoint_auth_method=none`); every
    redirect URI must be `https` or loopback `http` (a loopback one matches on any port).
    Registration is capped at 10 per hour per caller and 300 per hour server-wide (429 beyond
-   that). The caller is the last `X-Forwarded-For` entry (the one the nearest proxy appends), or
-   the connection's address without a proxy.
+   that). The caller is the connection's address, or — with `mcp.trusted_proxy_hops` set to the
+   number of proxies in front of the API — the `X-Forwarded-For` entry the outermost one appended.
+   Entries left of it come from the caller and are never used.
 4. `GET /oauth/authorize` checks client, redirect URI, `response_type=code`, PKCE `S256`, scopes and
    `resource`. A bad client or redirect URI is answered on the spot; any other error goes back to
    the client's redirect. A valid request is forwarded to the web app's `/connect`.
 5. `/connect` needs a session — without one the layout sends the person to sign in and back
    (`/login?redirect=…`). The API carries no return address — a sign-in always lands on the app's
-   root — so the web app keeps the same-origin path in `sessionStorage` and goes on to it once
-   the session loads. It shows the client's self-chosen name, the host it redirects to, and the scopes.
+   root — so the web app keeps the same-origin path in `sessionStorage` for 10 minutes and goes on
+   to it once the session loads. It shows the client's self-chosen name, the scopes, and — on its
+   own, as the one thing the client cannot fake — the host it redirects to.
 6. Allow/Deny is `POST /oauth/consent`: a session-cookie request behind the normal origin check,
    JSON only, and the whole request is validated again. It answers where to send the browser: the
    client's redirect with a code (plus `state` and `iss`) or with `access_denied`.
@@ -102,7 +104,7 @@ say, and the overwriting tools are annotated as destructive.
 | OAuth HTTP endpoints, metadata, error mapping | `transport/http/handlers/connector/` |
 | MCP server, bearer auth, tools | `transport/mcp/` |
 | Public endpoints (open CORS, no origin check) | `transport/http/server.go` (`WithPublicEndpoints`), `middlewares.go` (`WithPublicCORS`) |
-| Public base URL (`mcp.public_url`, `MCP_PUBLIC_URL`) | `internal/config/config.go` (`ConnectorBaseURL`) |
+| Public base URL (`mcp.public_url`, `MCP_PUBLIC_URL`), proxy hops (`mcp.trusted_proxy_hops`, `MCP_TRUSTED_PROXY_HOPS`) | `internal/config/config.go` (`ConnectorBaseURL`) |
 | Consent page, Connected apps page | `web/src/routes/connect/`, `web/src/routes/settings/connected-apps/` |
 
 The connector is off — and its routes unregistered — when auth is disabled or no public URL is
@@ -112,12 +114,13 @@ known. With `server.web_dir` set the URL defaults to `auth.frontend_url` + `/api
 
 - Export/import ([037]) carries the tag source and the app's name, not its client id.
 - Disconnecting an app does not undo the tags it set; there is no per-batch undo.
-- Registration is open; the only limits are the hourly caps. Not verified on Cloud Run: if its
-  front end does not append the caller's address last to `X-Forwarded-For`, every caller shares
-  one key and the per-caller cap acts as a 10-per-hour global cap.
+- Registration is open; the only limits are the hourly caps. With `trusted_proxy_hops` at 0
+  behind a proxy, every caller shares the proxy's address and the per-caller cap acts as a
+  10-per-hour global cap. Cloud Run is expected to need 1; not verified there.
 - `openid-configuration` serves the RFC 8414 document: ta11y issues no ID tokens, so the
   OIDC-only fields are absent. MCP clients try `oauth-authorization-server` first.
 - No `frame-ancestors` header in development, where Vite serves the web app.
-- The client name on the consent page is self-asserted; only the redirect host is real.
+- The client name on the consent page is self-asserted; only the redirect host is real. There is
+  no list of known hosts to warn against.
 - The ledger filters by source kind (you / a connected app), not by which app.
 - No `offline_access` semantics: a refresh token is always issued.

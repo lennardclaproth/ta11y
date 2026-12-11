@@ -225,6 +225,8 @@ type Access struct {
 	ClientName string
 	Scopes     Scopes
 	ExpiresAt  time.Time
+	// lastUsedAt is the grant's last recorded use, which RecordUse refreshes.
+	lastUsedAt *time.Time
 }
 
 // newSecret returns a random URL-safe secret and its stored hash.

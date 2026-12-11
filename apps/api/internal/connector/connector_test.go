@@ -357,6 +357,23 @@ func TestExchangeAndResolve(t *testing.T) {
 	if _, err := f.queries.ResolveAccessToken(context.Background(), issued.RefreshToken); !errors.Is(err, ErrTokenInvalid) {
 		t.Fatalf("a refresh token must not authenticate MCP requests, err = %v", err)
 	}
+	if used := f.store.grants[access.GrantID].LastUsedAt; used != nil {
+		t.Fatalf("resolving a token must not record use, last used = %v", used)
+	}
+
+	f.commands.RecordUse(context.Background(), access)
+	first := f.store.grants[access.GrantID].LastUsedAt
+	if first == nil {
+		t.Fatal("RecordUse did not record the grant's use")
+	}
+	again, err := f.queries.ResolveAccessToken(context.Background(), issued.AccessToken)
+	if err != nil {
+		t.Fatalf("resolve again: %v", err)
+	}
+	f.commands.RecordUse(context.Background(), again)
+	if f.store.grants[access.GrantID].LastUsedAt != first {
+		t.Fatal("a use inside the touch interval must not be recorded again")
+	}
 }
 
 func TestCodeRedeemsOnceAndChecksPKCE(t *testing.T) {

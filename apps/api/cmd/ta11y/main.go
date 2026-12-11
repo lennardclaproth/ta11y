@@ -125,9 +125,10 @@ type application struct {
 
 // connectorApp is the MCP connector's wiring, present only when it is enabled.
 type connectorApp struct {
-	endpoints connectorhttp.Endpoints
-	commands  *connector.Commands
-	queries   *connector.Queries
+	endpoints        connectorhttp.Endpoints
+	trustedProxyHops int
+	commands         *connector.Commands
+	queries          *connector.Queries
 }
 
 // connectorPublicPaths authenticate with bearer tokens or OAuth client parameters, not
@@ -256,9 +257,10 @@ func enableConnector(ctx context.Context, cfg *config.Config, app *application, 
 		return
 	}
 	app.connector = &connectorApp{
-		endpoints: endpoints,
-		commands:  connector.NewCommands(app.connectorStore, app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
-		queries:   connector.NewQueries(app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
+		endpoints:        endpoints,
+		trustedProxyHops: cfg.MCP.TrustedProxyHops,
+		commands:         connector.NewCommands(app.connectorStore, app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
+		queries:          connector.NewQueries(app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
 	}
 	log.Info(ctx, "mcp connector enabled", "mcp_url", endpoints.Resource, "issuer", endpoints.Issuer)
 }
@@ -684,7 +686,7 @@ func registerConnectorRoutes(app *application, public, protected func(string, ht
 		public("GET "+path+"/{issuer...}", serverMetadata)
 	}
 
-	public("POST /oauth/register", connectorhttp.RegisterClient(app.log, c.commands))
+	public("POST /oauth/register", connectorhttp.RegisterClient(app.log, c.commands, c.trustedProxyHops))
 	public("GET /oauth/authorize", connectorhttp.Authorize(app.log, c.queries, c.endpoints, app.frontendURL))
 	public("POST /oauth/token", connectorhttp.Token(app.log, c.commands))
 	public("POST /oauth/revoke", connectorhttp.Revoke(app.log, c.commands))
@@ -696,6 +698,7 @@ func registerConnectorRoutes(app *application, public, protected func(string, ht
 
 	public(connectorhttp.MCPPath, mcptransport.NewHandler(app.log, mcptransport.Deps{
 		Connector:        c.queries,
+		ConnectorUse:     c.commands,
 		CashflowQueries:  app.cashflowQueries,
 		CashflowCommands: app.cashflowCommands,
 	}, buildVersion(), c.endpoints.ResourceMetadata))

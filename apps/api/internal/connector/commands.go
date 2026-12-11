@@ -36,6 +36,8 @@ type CommandStore interface {
 	// under it and every unredeemed code of its client, returning how many grants it
 	// revoked.
 	RevokeGrant(ctx context.Context, accountID, grantID uuid.UUID, at time.Time) (int, error)
+	// TouchGrant records that a grant was used.
+	TouchGrant(ctx context.Context, id uuid.UUID, at time.Time) error
 }
 
 // refreshReuseGrace is how long after a refresh token was rotated presenting it again
@@ -57,6 +59,19 @@ type Commands struct {
 // URL; allowEmail is the sign-in allowlist.
 func NewCommands(cs CommandStore, qs QueryStore, accounts *account.Queries, allowEmail auth.EmailAllowFunc, resource string, log logging.Logger) *Commands {
 	return &Commands{cs: cs, qs: qs, admit: newAdmission(accounts, allowEmail), resource: resource, log: log}
+}
+
+// RecordUse records that a resolved access token was used, at most once per
+// grantTouchInterval. Last use is shown on Connected apps and nothing else depends on it,
+// so a failure is logged and never refuses the request.
+func (c *Commands) RecordUse(ctx context.Context, access *Access) {
+	now := time.Now().UTC()
+	if access.lastUsedAt != nil && now.Sub(*access.lastUsedAt) <= grantTouchInterval {
+		return
+	}
+	if err := c.cs.TouchGrant(ctx, access.GrantID, now); err != nil {
+		c.log.Warn(ctx, "connector: failed recording grant use", "grant_id", access.GrantID.String(), "error", err.Error())
+	}
 }
 
 // RegisterClient registers a public client (RFC 7591).

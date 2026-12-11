@@ -39,6 +39,12 @@ type MCP struct {
 	// set; when empty and the server also serves the web app, it is FrontendURL plus
 	// APIPrefix.
 	PublicURL string `yaml:"public_url"`
+	// TrustedProxyHops is how many proxies in front of the API append to X-Forwarded-For,
+	// which decides the caller address client registration is rate limited by: 0 takes
+	// the connection's own address, 1 the entry the nearest proxy appended (Cloud Run),
+	// and so on. Entries further left are set by the caller and never used. Read from
+	// MCP_TRUSTED_PROXY_HOPS when set.
+	TrustedProxyHops int `yaml:"trusted_proxy_hops"`
 }
 
 // ConnectorBaseURL returns the API's public base URL for the MCP connector, or "" when
@@ -56,6 +62,9 @@ func (c *Config) ConnectorBaseURL() string {
 // validateMCP refuses a public URL clients could not use: it must be absolute, and
 // https outside development, because tokens travel to it.
 func (c *Config) validateMCP() error {
+	if c.MCP.TrustedProxyHops < 0 {
+		return fmt.Errorf("mcp.trusted_proxy_hops must not be negative, got %d", c.MCP.TrustedProxyHops)
+	}
 	raw := strings.TrimSpace(c.MCP.PublicURL)
 	if raw == "" {
 		return nil
@@ -406,6 +415,14 @@ func (c *Config) applyEnvOverrides() error {
 			return fmt.Errorf("config: MARKETDATA_MAX_SEED_PAGES must be a number, got %q", raw)
 		}
 		c.MarketData.MaxSeedPages = pages
+	}
+
+	if raw := strings.TrimSpace(os.Getenv("MCP_TRUSTED_PROXY_HOPS")); raw != "" {
+		hops, err := strconv.Atoi(raw)
+		if err != nil {
+			return fmt.Errorf("config: MCP_TRUSTED_PROXY_HOPS must be a number, got %q", raw)
+		}
+		c.MCP.TrustedProxyHops = hops
 	}
 
 	overrideString(&c.Server.Environment, "SERVER_ENVIRONMENT")

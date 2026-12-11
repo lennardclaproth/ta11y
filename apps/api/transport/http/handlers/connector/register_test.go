@@ -3,6 +3,7 @@ package connector
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,13 +36,18 @@ func TestWindowLimiter(t *testing.T) {
 func TestCallerKey(t *testing.T) {
 	cases := []struct {
 		name      string
+		hops      int
 		forwarded []string
 		remote    string
 		want      string
 	}{
-		{"no proxy uses the connection", nil, "203.0.113.7:51234", "203.0.113.7"},
-		{"proxy appends the caller last", []string{"198.51.100.1, 203.0.113.9"}, "10.0.0.1:443", "203.0.113.9"},
-		{"spoofed entries before it are ignored", []string{"1.2.3.4", "203.0.113.9"}, "10.0.0.1:443", "203.0.113.9"},
+		{"no proxy uses the connection", 0, nil, "203.0.113.7:51234", "203.0.113.7"},
+		{"no trusted proxy ignores a sent header", 0, []string{"198.51.100.1"}, "203.0.113.7:51234", "203.0.113.7"},
+		{"one proxy appends the caller last", 1, []string{"198.51.100.1, 203.0.113.9"}, "10.0.0.1:443", "203.0.113.9"},
+		{"spoofed entries before it are ignored", 1, []string{"1.2.3.4", "203.0.113.9"}, "10.0.0.1:443", "203.0.113.9"},
+		{"two proxies take the second from the right", 2, []string{"1.2.3.4, 203.0.113.9, 10.1.1.1"}, "10.0.0.1:443", "203.0.113.9"},
+		{"too short a header falls back to the connection", 2, []string{"203.0.113.9"}, "10.0.0.1:443", "10.0.0.1"},
+		{"a long entry is cut", 1, []string{strings.Repeat("a", 100)}, "10.0.0.1:443", strings.Repeat("a", maxCallerKeyLen)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,7 +56,7 @@ func TestCallerKey(t *testing.T) {
 			for _, v := range tc.forwarded {
 				r.Header.Add("X-Forwarded-For", v)
 			}
-			if got := callerKey(r); got != tc.want {
+			if got := callerKey(r, tc.hops); got != tc.want {
 				t.Fatalf("callerKey = %q, want %q", got, tc.want)
 			}
 		})

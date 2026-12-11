@@ -22,8 +22,6 @@ type QueryStore interface {
 	GetTokenGrant(ctx context.Context, tokenHash string) (*TokenGrant, error)
 	// ListConnectedApps returns the account's live grants, most recently created first.
 	ListConnectedApps(ctx context.Context, accountID uuid.UUID) ([]ConnectedApp, error)
-	// TouchGrant records that a grant was used.
-	TouchGrant(ctx context.Context, id uuid.UUID, at time.Time) error
 }
 
 // admission is the sign-in policy applied to connector tokens: the account must still
@@ -146,14 +144,6 @@ func (q *Queries) ResolveAccessToken(ctx context.Context, raw string) (*Access, 
 		return nil, ErrTokenInvalid
 	}
 
-	// Last use is shown on Connected apps and nothing else depends on it, so failing to
-	// record it must not refuse the request.
-	if found.Grant.LastUsedAt == nil || now.Sub(*found.Grant.LastUsedAt) > grantTouchInterval {
-		if err := q.qs.TouchGrant(ctx, found.Grant.ID, now); err != nil {
-			q.log.Warn(ctx, "connector: failed recording grant use", "grant_id", found.Grant.ID.String(), "error", err.Error())
-		}
-	}
-
 	return &Access{
 		AccountID:  found.Grant.AccountID,
 		GrantID:    found.Grant.ID,
@@ -161,6 +151,7 @@ func (q *Queries) ResolveAccessToken(ctx context.Context, raw string) (*Access, 
 		ClientName: found.ClientName,
 		Scopes:     storedScopes(found.Token.Scopes).Intersect(storedScopes(found.Grant.Scopes)),
 		ExpiresAt:  found.Token.ExpiresAt,
+		lastUsedAt: found.Grant.LastUsedAt,
 	}, nil
 }
 

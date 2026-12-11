@@ -32,6 +32,7 @@ Amounts are in euro. Tags you set apply immediately and are recorded as set by t
 // Deps are the feature use cases the tools call.
 type Deps struct {
 	Connector        *connector.Queries
+	ConnectorUse     *connector.Commands
 	CashflowQueries  *cashflow.Queries
 	CashflowCommands *cashflow.Commands
 }
@@ -68,14 +69,14 @@ func NewHandler(log logging.Logger, deps Deps, version, resourceMetadataURL stri
 			DisableLocalhostProtection: true,
 		},
 	)
-	return auth.RequireBearerToken(verifier(log, deps.Connector), &auth.RequireBearerTokenOptions{
+	return auth.RequireBearerToken(verifier(log, deps.Connector, deps.ConnectorUse), &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: resourceMetadataURL,
 	})(streamable)
 }
 
 // verifier resolves a bearer token through the connector feature, which also re-checks
-// the sign-in allowlist on every request.
-func verifier(log logging.Logger, queries *connector.Queries) auth.TokenVerifier {
+// the sign-in allowlist on every request, and records the grant's use.
+func verifier(log logging.Logger, queries *connector.Queries, commands *connector.Commands) auth.TokenVerifier {
 	return func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 		access, err := queries.ResolveAccessToken(ctx, token)
 		if err != nil {
@@ -85,6 +86,7 @@ func verifier(log logging.Logger, queries *connector.Queries) auth.TokenVerifier
 			log.Error(ctx, "mcp: failed to verify access token", err)
 			return nil, errors.New("failed to verify access token")
 		}
+		commands.RecordUse(ctx, access)
 		return &auth.TokenInfo{
 			Scopes:     access.Scopes.Strings(),
 			Expiration: access.ExpiresAt,

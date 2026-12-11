@@ -72,23 +72,37 @@ func (l *windowLimiter) allow(key string) (bool, time.Duration, string) {
 	return true, 0, ""
 }
 
-// callerKey identifies who is registering: the address the nearest proxy saw, which it
-// appends last to X-Forwarded-For, or the connection's own address without a proxy.
-// Earlier X-Forwarded-For entries come from the caller and are not used.
-func callerKey(r *http.Request) string {
-	if forwarded := r.Header.Values("X-Forwarded-For"); len(forwarded) > 0 {
-		last := forwarded[len(forwarded)-1]
-		if i := strings.LastIndex(last, ","); i >= 0 {
-			last = last[i+1:]
+// maxCallerKeyLen bounds a limiter key; an address is far shorter.
+const maxCallerKeyLen = 64
+
+// callerKey identifies who is registering. With no trusted proxy it is the connection's
+// own address. Behind trustedHops proxies it is the X-Forwarded-For entry the outermost
+// one appended -- the trustedHops-th from the right -- because entries left of it are
+// whatever the caller sent. A header too short for the configured hops falls back to the
+// connection's address.
+func callerKey(r *http.Request, trustedHops int) string {
+	key := ""
+	if trustedHops > 0 {
+		var entries []string
+		for _, value := range r.Header.Values("X-Forwarded-For") {
+			for _, entry := range strings.Split(value, ",") {
+				entries = append(entries, strings.TrimSpace(entry))
+			}
 		}
-		if addr := strings.TrimSpace(last); addr != "" {
-			return addr
+		if len(entries) >= trustedHops {
+			key = entries[len(entries)-trustedHops]
 		}
 	}
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return host
+	if key == "" {
+		key = r.RemoteAddr
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			key = host
+		}
 	}
-	return r.RemoteAddr
+	if len(key) > maxCallerKeyLen {
+		key = key[:maxCallerKeyLen]
+	}
+	return key
 }
 
 // RegisterClientRequest is a dynamic client registration request (RFC 7591). Clients
@@ -126,11 +140,11 @@ type RegisterClientResponse struct {
 // @Failure     400 {object} OAuthErrorResponse
 // @Failure     429 {object} OAuthErrorResponse
 // @Router      /oauth/register [post]
-func RegisterClient(log logging.Logger, commands *connector.Commands) http.Handler {
+func RegisterClient(log logging.Logger, commands *connector.Commands, trustedProxyHops int) http.Handler {
 	limiter := newWindowLimiter(registrationsPerCaller, registrationsPerWindow, registrationWindow)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The caller's address is only a limiter key: it is personal data, so it is never logged.
-		if ok, retryAfter, limit := limiter.allow(callerKey(r)); !ok {
+		if ok, retryAfter, limit := limiter.allow(callerKey(r, trustedProxyHops)); !ok {
 			log.Warn(r.Context(), "connector client registration rate limit reached", "limit", limit)
 			w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())+1))
 			_ = httpx.JSONEncode(w, http.StatusTooManyRequests, OAuthErrorResponse{

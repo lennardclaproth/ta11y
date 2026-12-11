@@ -82,14 +82,26 @@
 				Checking the request…
 			</div>
 		{:else}
-			<Heading level="h1" size="xl">Connect {details.client_name}?</Heading>
+			<Heading level="h1" size="xl" class="break-words">Connect {details.client_name}?</Heading>
 			<Text class="mt-2 block text-sm leading-relaxed text-slate-600">
 				<strong class="font-medium text-slate-800">{details.client_name}</strong> wants to use your
 				ta11y cashflow as <strong class="font-medium text-slate-800">{accountStore.email}</strong>.
-				It will send its results to
-				<strong class="font-medium text-slate-800">{details.redirect_host}</strong>
-				— only allow this if you started connecting it there.
 			</Text>
+
+			<!-- The name above is whatever the app registered itself with; the address it sends
+			     the result to is the one thing it cannot fake, so it stands on its own. -->
+			<div class="mt-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
+				<Text class="block text-xs font-medium tracking-wide text-slate-500 uppercase">
+					Sends you back to
+				</Text>
+				<Text class="mt-1 block font-mono text-base font-semibold break-all text-slate-900">
+					{details.redirect_host}
+				</Text>
+				<Text class="mt-1 block text-xs leading-relaxed text-slate-600">
+					The app chooses its own name. Only allow this if you started connecting it on this
+					site.
+				</Text>
+			</div>
 
 			<Heading level="h2" size="sm" class="mt-6">It will be able to</Heading>
 			<ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
