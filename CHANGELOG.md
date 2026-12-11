@@ -119,7 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added Makefile targets to run the app end-to-end (`db-up` / `db-up-all` / `db-down`, `web-install` / `web-dev` / `web-build` / `web-env`) and a `web/.env.example`; rewrote the root `README.md` into a full local run guide and refreshed stale `CLAUDE.md` notes (single `cmd/my-finances-tracker` entrypoint with a green build, runtime theme loading, real app routing, working `make web-lint`).
 
 ### Fixed
-- [005] A MarketStack price sync now stops with an error when the provider's response reports an impossible page count or total, instead of paging on wrapped-around numbers or deducting a wrong number of API tokens.
+- [005] A MarketStack price sync now stops with an error when the provider's response reports an impossible total, or a page count that is out of range or doesn't match the rows on the page. It used to page on wrapped-around numbers, deduct a wrong number of API tokens, or silently skip rows.
 - [030] Sign-in now always returns you to the configured frontend after the provider callback. The address used to be read back from the sign-in flow cookie, which is not signed, so a cookie planted in your browser could send a freshly signed-in session to another site.
 - [038] Made the Cashflow card rail's group indicator follow a jump to **Wealth goal** on wide screens, where the rail ends before that group can reach the left edge.
 - [038] Shortened the running-month goal card's footer to one line, so it no longer sets the height of every card in the rail.

@@ -135,12 +135,15 @@ func (c *MarketStackClient) GetEOD(ctx context.Context, symbols []string, from, 
 				}
 				total = page.Pagination.Total
 			}
-			// If the page is empty, we are done.
-			if page.Pagination.Count == 0 || len(page.Data) == 0 {
+			// The offset advances by the count, so it must match the rows actually sent:
+			// otherwise rows would be skipped or repeated without an error.
+			count := page.Pagination.Count
+			if count < 0 || count > int(limit) || count != len(page.Data) {
+				yield(marketdata.EOD{}, fmt.Errorf("GetEOD failed: implausible page count %d for %d rows and limit %d", count, len(page.Data), limit))
 				return
 			}
-			if page.Pagination.Count < 0 || page.Pagination.Count > int(limit) {
-				yield(marketdata.EOD{}, fmt.Errorf("GetEOD failed: implausible page count %d for limit %d", page.Pagination.Count, limit))
+			// If the page is empty, we are done.
+			if count == 0 {
 				return
 			}
 			// Yield the EODs from this page. If the consumer signals to stop, we return early.
@@ -148,7 +151,7 @@ func (c *MarketStackClient) GetEOD(ctx context.Context, symbols []string, from, 
 				return
 			}
 			// Move the offset for the next page. If we've reached or exceeded the total, we are done.
-			offset += page.Pagination.Count
+			offset += count
 			if offset >= total {
 				return
 			}

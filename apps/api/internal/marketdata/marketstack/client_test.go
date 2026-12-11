@@ -57,32 +57,56 @@ func TestGetEODPagesUntilTheTotalAndDeductsOneTokenPerPage(t *testing.T) {
 	}
 }
 
+// eodPageWithRows renders a page whose reported count differs from the rows it carries.
+func eodPageWithRows(total, count, rows int) string {
+	page := eodPage(total, rows)
+	return strings.Replace(page, fmt.Sprintf(`"count":%d`, rows), fmt.Sprintf(`"count":%d`, count), 1)
+}
+
 // The pagination numbers come from the provider's response, so a broken or hostile one
-// must stop the sync instead of overflowing the offset or the token count.
+// must stop the sync instead of overflowing the offset or the token count, or silently
+// skipping rows.
 func TestGetEODRefusesImplausiblePagination(t *testing.T) {
-	cases := map[string]string{
-		"total above int32": eodPage(math.MaxInt32+1, 1),
-		"negative total":    eodPage(-5, 1),
-		"count above limit": eodPage(5000, 1001),
-		"negative count":    `{"pagination":{"limit":1000,"offset":0,"count":-1,"total":5000},"data":[{"symbol":"TDT.AS","date":"2026-02-06T00:00:00+0000"}]}`,
+	cases := map[string]struct {
+		body string
+		// wantDeducted is the token count deducted before the refusal: an implausible
+		// total is refused before any tokens are deducted.
+		wantDeducted int32
+	}{
+		"total above int32":          {eodPage(math.MaxInt32+1, 1), 0},
+		"negative total":             {eodPage(-5, 1), 0},
+		"count above limit":          {eodPage(5000, 1001), 5},
+		"negative count":             {eodPageWithRows(5000, -1, 1), 5},
+		"count without rows":         {eodPageWithRows(5000, 5, 0), 5},
+		"count above limit, no rows": {eodPageWithRows(5000, 5000, 0), 5},
+		"count does not match rows":  {eodPageWithRows(5000, 1000, 400), 5},
 	}
-	for name, body := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			server, offsets := eodServer(t, body)
+			server, offsets := eodServer(t, tc.body)
 			store := &stubProviderStore{baseURI: server.URL + "/v2"}
 			client := NewMarketStackClient(store, marketdata.ProviderMarketStack)
 
+			rows := 0
 			var gotErr error
 			for _, err := range client.GetEOD(t.Context(), []string{"TDT.AS"}, nil, nil) {
 				if err != nil {
 					gotErr = err
+					continue
 				}
+				rows++
 			}
 			if gotErr == nil || !strings.Contains(gotErr.Error(), "implausible") {
 				t.Fatalf("err = %v, want an implausible-pagination error", gotErr)
 			}
+			if rows != 0 {
+				t.Fatalf("rows = %d, want 0", rows)
+			}
 			if len(*offsets) != 1 {
 				t.Fatalf("requests = %d, want 1", len(*offsets))
+			}
+			if store.deducted != tc.wantDeducted {
+				t.Fatalf("deducted = %d tokens, want %d", store.deducted, tc.wantDeducted)
 			}
 		})
 	}
