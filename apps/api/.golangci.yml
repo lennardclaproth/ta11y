@@ -1,0 +1,42 @@
+# golangci-lint v2 configuration for apps/api. `make lint` runs it; `golangci-lint fmt`
+# applies the formatters.
+version: "2"
+
+run:
+  # Lint the integration suite (apps/api/test) as well.
+  build-tags:
+    - integration
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck, unused.
+  default: standard
+  enable:
+    - bodyclose # an unclosed HTTP response body leaks the connection
+    - durationcheck # two durations multiplied together
+    - errorlint # wrapped errors compared with == or formatted without %w
+    - gosec # security: file paths, permissions, redirects, cookies, overflow
+    - misspell
+    - nilerr # returning nil after checking err != nil
+    - noctx # outbound HTTP and network calls without a context
+    - rowserrcheck # rows.Err() not checked after iterating
+    - sqlclosecheck # sql.Rows / sql.Stmt not closed
+    - unconvert # conversions to the type a value already has
+    - usestdlibvars # literals where net/http constants exist
+    - wastedassign # assignments that are overwritten before use
+  settings:
+    misspell:
+      ignore-rules:
+        - salaris # Dutch bank-statement text in parser fixtures
+  exclusions:
+    rules:
+      # Tests build requests and fixtures on purpose: no request context, fixed paths
+      # and permissive temp-file permissions are fine there.
+      - path: _test\.go
+        linters:
+          - gosec
+          - noctx
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

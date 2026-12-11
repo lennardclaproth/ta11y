@@ -2,6 +2,7 @@ package cashflow
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -53,7 +54,7 @@ func TestParsePurpose(t *testing.T) {
 			t.Errorf("ParsePurpose(%q) = %q, want %q", raw, got, want)
 		}
 	}
-	if _, err := ParsePurpose("savings"); err != ErrInvalidPurpose {
+	if _, err := ParsePurpose("savings"); !errors.Is(err, ErrInvalidPurpose) {
 		t.Errorf("ParsePurpose(\"savings\") error = %v, want %v", err, ErrInvalidPurpose)
 	}
 }
@@ -71,7 +72,7 @@ func TestSplitPurposes(t *testing.T) {
 	if empty, err := SplitPurposes("  "); err != nil || empty != nil {
 		t.Errorf("SplitPurposes(blank) = %v, %v, want nil, nil", empty, err)
 	}
-	if _, err := SplitPurposes("income,savings"); err != ErrInvalidPurpose {
+	if _, err := SplitPurposes("income,savings"); !errors.Is(err, ErrInvalidPurpose) {
 		t.Errorf("SplitPurposes error = %v, want %v", err, ErrInvalidPurpose)
 	}
 }

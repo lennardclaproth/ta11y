@@ -35,11 +35,11 @@ func (a *PositionAcc) ApplyTx(tx Transaction) error {
 	case TxSplit:
 		a.applySplit(tx.Quantity)
 	case TxDividend:
-		a.Income += money.Price(tx.AmountCents)
+		a.Income += tx.AmountCents
 	case TxFee:
-		a.Fees += money.Price(tx.AmountCents)
+		a.Fees += tx.AmountCents
 	case TxTax:
-		a.Taxes += money.Price(tx.AmountCents)
+		a.Taxes += tx.AmountCents
 	default:
 		// ignore unknown types (or panic/error based on strictness)
 	}

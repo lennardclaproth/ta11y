@@ -246,7 +246,7 @@ func DecodeMultipartFile[T any](r *http.Request, opt MultipartFileDecoderOptions
 	// Hard cap request body size (important for DoS protection).
 	r.Body = http.MaxBytesReader(nil, r.Body, maxBytes)
 
-	if err := r.ParseMultipartForm(maxMem); err != nil {
+	if err := r.ParseMultipartForm(maxMem); err != nil { //nolint:gosec // the body is capped by http.MaxBytesReader just above
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) || strings.Contains(strings.ToLower(err.Error()), "request body too large") {
 			return out, &DecodeError{

@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
@@ -116,7 +117,7 @@ func (s *Server) Run(ctx context.Context) error {
 		s.log.Info(ctx, "Server stopped cleanly.")
 		return nil
 	case err := <-errChan:
-		if err != nil && err != http.ErrServerClosed {
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.log.Error(ctx, "server failed", err)
 			return err
 		}
