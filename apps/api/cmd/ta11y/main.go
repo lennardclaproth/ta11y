@@ -701,6 +701,7 @@ func registerConnectorRoutes(app *application, public, protected func(string, ht
 		ConnectorUse:     c.commands,
 		CashflowQueries:  app.cashflowQueries,
 		CashflowCommands: app.cashflowCommands,
+		PortfolioQueries: app.portfolioQueries,
 	}, buildVersion(), c.endpoints.ResourceMetadata))
 }
 

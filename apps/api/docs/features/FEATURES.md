@@ -169,8 +169,12 @@ An AI app such as Claude connects to ta11y as a remote MCP server at `/mcp` (`/a
 web app is served too) and works on the signed-in person's cashflow: it searches transactions
 (untagged ones included), reads the tag vocabulary, tag and monthly totals and ignore rules, and —
 with write access — tags transactions by id or by filter, ignores them, sets their goal purpose
-and creates and applies ignore rules. The account always comes from the token; nothing portfolio,
-import or admin is reachable, and nothing is deleted.
+and creates and applies ignore rules. It also reads the investment portfolio: an overview over a
+period (value, paid in, cost basis, P&L, dividends, costs, time-weighted return), the positions
+with their listing, one position's return over a period, the daily development, and the portfolio
+transactions. Positions without a price (no listing, or no prices yet) show their cost basis and
+no value. The account always comes from
+the token; the portfolio is read-only, no import or admin is reachable, and nothing is deleted.
 
 ta11y is its own OAuth 2.1 authorization server: the app discovers it, registers itself, and
 sends the person to sign in (with the usual identity provider) and to a consent page in the web

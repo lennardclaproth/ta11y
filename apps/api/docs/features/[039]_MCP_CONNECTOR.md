@@ -4,7 +4,7 @@
 >
 > **Backend packages:** `internal/connector` · `transport/mcp` · `transport/http/handlers/connector` · `internal/storage/sqlx_connector_store.go` · the tag-source half lives in `internal/cashflow`
 >
-> **Related features:** [009] Cashflow (the data the tools act on) · [035] Ignore rules · [038] Wealth goal (purpose) · [003] Account management (sign-in, allowlist) · [020] Web app (consent and Connected apps pages)
+> **Related features:** [009] Cashflow (the data the tools act on) · [013] Portfolio (read-only portfolio tools) · [035] Ignore rules · [038] Wealth goal (purpose) · [003] Account management (sign-in, allowlist) · [020] Web app (consent and Connected apps pages)
 
 ## Overview
 
@@ -86,12 +86,24 @@ Every request resolves its bearer token through `connector.Queries.ResolveAccess
 re-checks the sign-in allowlist and records the grant's last use (at most hourly).
 
 Tools — read: `search_transactions`, `list_tags`, `get_tag_distribution`, `get_monthly_cashflow`,
-`list_ignore_rules`. Write: `tag_transactions`, `tag_transactions_by_filter`, `ignore_transactions`,
+`list_ignore_rules`; portfolio (read-only): `get_portfolio_overview`, `list_positions`,
+`get_position_return`, `get_portfolio_development`, `search_portfolio_transactions`. Write: `tag_transactions`, `tag_transactions_by_filter`, `ignore_transactions`,
 `ignore_transactions_by_filter`, `set_transaction_purpose`, `set_purpose_by_filter`,
 `create_ignore_rule`, `apply_ignore_rule`. Descriptions and server instructions steer the model to
 reuse existing tags. Selections are capped at 500 ids per call. By-filter writes are not guarded,
 the same as in the web app: an empty filter matches the whole account, which their descriptions
 say, and the overwriting tools are annotated as destructive.
+
+The portfolio tools read what the web app's portfolio pages read, through `portfolio.Queries`
+(`Overview`, `PositionsForAccount`, `PositionReturn`, `Development`, `Transactions`); the period
+arithmetic is in `internal/portfolio/projection_metrics.go`. Figures over a period are measured
+from the last snapshot before it. Paid in is value less total P&L. Time-weighted return chains the
+daily returns: the portfolio's stored daily return, and for a position the day's change in P&L over
+the previous day's value. Amounts are not converted: a position's currency is reported, not applied.
+An unlinked position (no listing) or unpriced one (a listing without prices for it) has no
+snapshots, so it shows only its cost basis, and the overview counts both separately, as they are
+today, because portfolio value and return leave them out. The development series is capped at
+1000 points, and the transaction search's text filters at 200 characters.
 
 ## Code map
 
@@ -128,3 +140,6 @@ known. With `server.web_dir` set the URL defaults to `auth.frontend_url` + `/api
   no list of known hosts to warn against.
 - The ledger filters by source kind (you / a connected app), not by which app.
 - No `offline_access` semantics: a refresh token is always issued.
+- Portfolio: no sector, country, holdings, diversification or overlap tools yet (#62–#65), and no
+  portfolio writes. Unlinked and unpriced positions' dividends and costs are not in the portfolio figures
+  (no snapshots); they show on the position itself.
