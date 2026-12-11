@@ -324,7 +324,7 @@ func buildApplication(
 	recurringCommands := cashflow.NewRecurringCommands(recurringStore, recurringStore, recurringStore)
 	recurringQueries := cashflow.NewRecurringQueries(recurringStore)
 	portfolioQueries := portfolio.NewQueries(portfolioStore, marketDataQueries)
-	portfolioBuilder := portfolio.NewBuilder(marketDataQueries, portfolioStore, portfolioStore, portfolioStore, portfolioStore, bus)
+	portfolioBuilder := portfolio.NewBuilder(marketDataQueries, marketDataCommands, portfolioStore, portfolioStore, portfolioStore, portfolioStore, bus, log)
 	portfolioCommands := portfolio.NewCommands(portfolioStore, portfolioStore, *marketDataQueries, *vendorQueries, portfolioBuilder, log)
 	assetsQueries := assets.NewQueries(assetsStore, marketDataQueries)
 	assetsBuilder := assets.NewBuilder(assetsStore, assetsStore)
