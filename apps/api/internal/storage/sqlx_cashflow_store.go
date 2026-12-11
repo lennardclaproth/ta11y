@@ -108,6 +108,8 @@ func (s *SQLXCashflowStore) ListTransactions(ctx context.Context, query cashflow
 	if err != nil {
 		return nil, fmt.Errorf("cashflow store: fetch transactions: %w", err)
 	}
+	// Closed explicitly below to report the error; the deferred close covers a panic.
+	defer func() { _ = rows.Close() }()
 	transactions, err := parseCashflowRows(rows)
 	closeErr := rows.Close()
 	if err != nil {

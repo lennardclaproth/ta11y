@@ -35,7 +35,7 @@ endif
 # ("file requires newer Go version"). `go install` builds against the local toolchain, so
 # the copy install-tools produces is preferred over whatever else is on PATH, where a
 # package-manager build is easily stale. Falls back to PATH when that copy is absent.
-GOLANGCI_VERSION := v2.8.0
+GOLANGCI_VERSION := v2.16.0
 GOPATH_BIN := $(subst \,/,$(shell go env GOPATH))/bin
 GOLANGCI := $(wildcard $(GOPATH_BIN)/golangci-lint$(EXE))
 ifeq ($(GOLANGCI),)

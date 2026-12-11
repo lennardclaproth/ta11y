@@ -38,7 +38,7 @@ func (c CookieSettings) FlowPath() string {
 
 // SessionCookie builds the cookie carrying a freshly issued session token.
 func (c CookieSettings) SessionCookie(token string, expires time.Time) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // Secure comes from config and defaults to on outside development
 		Name:     SessionCookieName,
 		Value:    token,
 		Path:     "/",
@@ -52,7 +52,7 @@ func (c CookieSettings) SessionCookie(token string, expires time.Time) *http.Coo
 
 // FlowCookie builds the short-lived cookie carrying an in-progress login's state.
 func (c CookieSettings) FlowCookie(value string) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // Secure comes from config and defaults to on outside development
 		Name:     FlowCookieName,
 		Value:    value,
 		Path:     c.FlowPath(),
@@ -67,7 +67,7 @@ func (c CookieSettings) FlowCookie(value string) *http.Cookie {
 // Clear expires a cookie by name. Path and Domain must match the original for the
 // browser to replace rather than add a cookie.
 func (c CookieSettings) Clear(name, path string) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // Secure comes from config and defaults to on outside development
 		Name:     name,
 		Value:    "",
 		Path:     path,

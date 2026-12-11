@@ -32,14 +32,12 @@ type Flow struct {
 	Nonce string `json:"n"`
 	// CodeVerifier is the PKCE secret proving the code is redeemed by whoever asked for it.
 	CodeVerifier string `json:"v"`
-	// Redirect is where to send the browser once the login completes.
-	Redirect string `json:"r,omitempty"`
 	// IssuedAt bounds the flow's lifetime independently of the cookie's own expiry.
 	IssuedAt time.Time `json:"i"`
 }
 
 // NewFlow starts a login attempt for the given provider.
-func NewFlow(provider, redirect string) (*Flow, error) {
+func NewFlow(provider string) (*Flow, error) {
 	state, err := randomSecret()
 	if err != nil {
 		return nil, err
@@ -57,7 +55,6 @@ func NewFlow(provider, redirect string) (*Flow, error) {
 		State:        state,
 		Nonce:        nonce,
 		CodeVerifier: verifier,
-		Redirect:     redirect,
 		IssuedAt:     time.Now().UTC(),
 	}, nil
 }

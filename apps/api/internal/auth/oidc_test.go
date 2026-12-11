@@ -9,7 +9,7 @@ import (
 )
 
 func TestNewFlowGeneratesDistinctSecrets(t *testing.T) {
-	flow, err := auth.NewFlow("google", "http://localhost:5199")
+	flow, err := auth.NewFlow("google")
 	if err != nil {
 		t.Fatalf("new flow: %v", err)
 	}
@@ -22,7 +22,7 @@ func TestNewFlowGeneratesDistinctSecrets(t *testing.T) {
 }
 
 func TestFlowRoundTripsThroughCookieEncoding(t *testing.T) {
-	flow, err := auth.NewFlow("google", "http://localhost:5199")
+	flow, err := auth.NewFlow("google")
 	if err != nil {
 		t.Fatalf("new flow: %v", err)
 	}
@@ -39,8 +39,8 @@ func TestFlowRoundTripsThroughCookieEncoding(t *testing.T) {
 	if decoded.State != flow.State || decoded.Nonce != flow.Nonce || decoded.CodeVerifier != flow.CodeVerifier {
 		t.Fatal("decoded flow lost a secret")
 	}
-	if decoded.Provider != "google" || decoded.Redirect != "http://localhost:5199" {
-		t.Fatalf("decoded flow = %+v, want provider google and the login redirect", decoded)
+	if decoded.Provider != "google" {
+		t.Fatalf("decoded flow = %+v, want provider google", decoded)
 	}
 }
 
@@ -53,7 +53,7 @@ func TestDecodeFlowRejectsGarbage(t *testing.T) {
 }
 
 func TestFlowValidate(t *testing.T) {
-	flow, err := auth.NewFlow("google", "")
+	flow, err := auth.NewFlow("google")
 	if err != nil {
 		t.Fatalf("new flow: %v", err)
 	}

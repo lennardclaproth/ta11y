@@ -60,7 +60,7 @@ func (p *BrandNewDayParser) ParseAll(rc io.ReadCloser) (ParseResult, error) {
 	rowNumber := 1
 	for {
 		record, err := reader.Read()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
