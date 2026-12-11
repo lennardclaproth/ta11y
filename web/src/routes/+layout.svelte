@@ -10,21 +10,26 @@
 
 	let { children } = $props();
 
-	// The sign-in page is the one route that must render without a session.
+	// The sign-in page renders without a session at all. The root is the public landing page,
+	// shown to everyone; it only changes its action once the session is known.
 	const isSignInRoute = $derived(page.url.pathname === '/login');
+	const isLandingRoute = $derived(page.url.pathname === '/');
 
 	$effect(() => {
 		if (isSignInRoute) return;
 		void accountStore.ensureLoaded().then(() => {
+			// Read where the visitor is now, not where they were when the session was asked for.
+			const onLanding = window.location.pathname === '/';
 			// A signed-out visitor is sent to sign in, and brought back here afterwards (the
 			// consent page of a connecting AI app relies on that). `accountStore` also
 			// redirects on a 401 from any later request, which covers a session lapsing.
+			// On the landing page a signed-out visitor stays.
 			if (accountStore.isEmpty) {
-				window.location.assign(signInHref());
+				if (!onLanding) window.location.assign(signInHref());
 				return;
 			}
-			// A fresh sign-in lands on the app's start page, wherever that redirects to; go on
-			// to the page the sign-in was started from.
+			// A fresh sign-in lands on the root; go on to the page the sign-in was started
+			// from, if there was one.
 			if (accountStore.hasAccount) {
 				const back = takeReturnPath();
 				if (back && back !== page.url.pathname + page.url.search) {
@@ -38,6 +43,9 @@
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
 {#if isSignInRoute}
+	{@render children()}
+{:else if isLandingRoute}
+	<!-- The landing page needs no API, so it renders at once, whatever the session. -->
 	{@render children()}
 {:else if accountStore.hasAccount}
 	{@render children()}
