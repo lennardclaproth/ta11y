@@ -272,9 +272,8 @@ func (p *PositionWithLatestSnapshot) Unlinked() bool {
 	return p.ListingID == nil
 }
 
-// Unpriced reports whether a linked position has no snapshot yet, because its listing
-// has no prices for the days it was held. Like an unlinked one it counts only with its
-// cost basis.
+// Unpriced reports whether a linked position has no snapshot yet: it was opened today, or
+// its listing has no symbol. Like an unlinked one it counts only with its cost basis.
 func (p *PositionWithLatestSnapshot) Unpriced() bool {
 	return !p.Unlinked() && p.MarketValue == nil
 }

@@ -172,7 +172,7 @@ with write access — tags transactions by id or by filter, ignores them, sets t
 and creates and applies ignore rules. It also reads the investment portfolio: an overview over a
 period (value, paid in, cost basis, P&L, dividends, costs, time-weighted return), the positions
 with their listing, one position's return over a period, the daily development, and the portfolio
-transactions. Positions without a price (no listing, or no prices yet) show their cost basis and
+transactions. Positions without a price (no listing, or no daily figures yet) show their cost basis and
 no value. The account always comes from
 the token; the portfolio is read-only, no import or admin is reachable, and nothing is deleted.
 

@@ -25,19 +25,24 @@ func SnapshotValueIndex(snapshot *PortfolioSnapshot) float64 {
 
 // SignedAmountForRead normalizes transaction amount sign for read-model responses.
 func SignedAmountForRead(txType TransactionType, quantity, amount float64) float64 {
-	if txType == TxCash && quantity < 0 {
+	if isWithdrawal(txType, quantity) {
 		return -amount
 	}
 	return amount
 }
 
 // SignedAmount is a transaction's amount with the sign a reader expects: negative for a
-// cash withdrawal, positive otherwise. It applies the same rule as SignedAmountForRead.
+// cash withdrawal, positive otherwise.
 func SignedAmount(tx Transaction) money.Price {
-	if tx.Type == TxCash && tx.Quantity < 0 {
+	if isWithdrawal(tx.Type, tx.Quantity) {
 		return -tx.AmountCents
 	}
 	return tx.AmountCents
+}
+
+// isWithdrawal reports whether a transaction takes cash out: a CASH row with a negative quantity.
+func isWithdrawal(txType TransactionType, quantity float64) bool {
+	return txType == TxCash && quantity < 0
 }
 
 // SnapshotPaidIn is the money put into the portfolio by a snapshot's day: its value less

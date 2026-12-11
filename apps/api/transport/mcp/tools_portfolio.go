@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -45,7 +46,7 @@ type PortfolioOverviewOutput struct {
 	TimeWeightedReturnPct float64 `json:"time_weighted_return_pct" jsonschema:"Time-weighted return over the period, in percent: money put in or taken out does not count"`
 	UnlinkedPositions     int     `json:"unlinked_positions" jsonschema:"Open positions, today, that match no listing; they are left out of every figure above whatever the period"`
 	UnlinkedCostBasis     string  `json:"unlinked_cost_basis" jsonschema:"Cost basis of those unlinked positions, today"`
-	UnpricedPositions     int     `json:"unpriced_positions" jsonschema:"Open positions, today, linked to a listing that has no prices for them yet; also left out of every figure above"`
+	UnpricedPositions     int     `json:"unpriced_positions" jsonschema:"Open positions, today, that are linked but have no daily figures yet (opened today, or their listing has no symbol); also left out of every figure above"`
 	UnpricedCostBasis     string  `json:"unpriced_cost_basis" jsonschema:"Cost basis of those unpriced positions, today"`
 }
 
@@ -64,7 +65,7 @@ type Position struct {
 	Exchange    *string  `json:"exchange"`
 	Currency    *string  `json:"currency" jsonschema:"The listing's trading currency; amounts are not converted"`
 	Unlinked    bool     `json:"unlinked" jsonschema:"No listing matches this position, so it has no price: only its cost basis counts, and it has no market value or return"`
-	Unpriced    bool     `json:"unpriced" jsonschema:"Linked to a listing that has no prices for it yet: like unlinked, only its cost basis counts"`
+	Unpriced    bool     `json:"unpriced" jsonschema:"Linked, but no daily figures yet (opened today, or its listing has no symbol): like unlinked, only its cost basis counts"`
 	Closed      bool     `json:"closed"`
 	OpenDate    string   `json:"open_date" jsonschema:"YYYY-MM-DD"`
 	CloseDate   *string  `json:"close_date" jsonschema:"YYYY-MM-DD, null while open"`
@@ -307,7 +308,7 @@ func registerPortfolioTools(server *sdk.Server, log logging.Logger, deps Deps) {
 // toQuery validates the search and maps it to the feature's query for accountID.
 func (in SearchPortfolioTransactionsInput) toQuery(accountID uuid.UUID) (portfolio.TransactionListQuery, error) {
 	for name, value := range map[string]string{"query": in.Query, "source": in.Source, "listing": in.Listing} {
-		if len(value) > maxSearchTextLength {
+		if utf8.RuneCountInString(value) > maxSearchTextLength {
 			return portfolio.TransactionListQuery{}, fmt.Errorf("%s is longer than %d characters", name, maxSearchTextLength)
 		}
 	}

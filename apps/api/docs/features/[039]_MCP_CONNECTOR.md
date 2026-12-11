@@ -100,7 +100,7 @@ arithmetic is in `internal/portfolio/projection_metrics.go`. Figures over a peri
 from the last snapshot before it. Paid in is value less total P&L. Time-weighted return chains the
 daily returns: the portfolio's stored daily return, and for a position the day's change in P&L over
 the previous day's value. Amounts are not converted: a position's currency is reported, not applied.
-An unlinked position (no listing) or unpriced one (a listing without prices for it) has no
+An unlinked position (no listing) or unpriced one (no daily figures yet: opened today, or its listing has no symbol) has no
 snapshots, so it shows only its cost basis, and the overview counts both separately, as they are
 today, because portfolio value and return leave them out. The development series is capped at
 1000 points, and the transaction search's text filters at 200 characters.
@@ -140,6 +140,7 @@ known. With `server.web_dir` set the URL defaults to `auth.frontend_url` + `/api
   no list of known hosts to warn against.
 - The ledger filters by source kind (you / a connected app), not by which app.
 - No `offline_access` semantics: a refresh token is always issued.
-- Portfolio: no sector, country, holdings, diversification or overlap tools yet (#62–#65), and no
+- Portfolio: no sector, country, holdings, diversification or overlap tools: MarketStack has no
+  holdings for the UCITS ETFs held, so #62–#65 were dropped (spike #61). No
   portfolio writes. Unlinked and unpriced positions' dividends and costs are not in the portfolio figures
   (no snapshots); they show on the position itself.

@@ -47,6 +47,12 @@ func TestPortfolioTransactionSearchIsScopedAndBounded(t *testing.T) {
 			t.Fatalf("%+v must be refused", bad)
 		}
 	}
+
+	// The limit counts characters, not bytes: 200 two-byte characters are accepted.
+	accented := strings.Repeat("é", maxSearchTextLength)
+	if _, err := (SearchPortfolioTransactionsInput{Query: accented}).toQuery(account); err != nil {
+		t.Fatalf("%d accented characters must be accepted: %v", maxSearchTextLength, err)
+	}
 }
 
 func TestUnlinkedPositionShowsItsCostBasisWithoutAValue(t *testing.T) {

@@ -30,7 +30,7 @@ Typical job: tag the untagged transactions. Call list_tags first and reuse an ex
 
 Cashflow amounts are in euro. Tags you set apply immediately and are recorded as set by this connector, so the person can review them in ta11y.
 
-For the investment portfolio, start with get_portfolio_overview or list_positions; get_position_return takes a position_id from list_positions. A position marked unlinked (no listing) or unpriced (no prices yet) counts with its cost basis only and is left out of portfolio value and return. Portfolio amounts are not converted between currencies: a position's figures are in its listing's currency, which list_positions gives, and portfolio totals add positions up as they are.`
+For the investment portfolio, start with get_portfolio_overview or list_positions; get_position_return takes a position_id from list_positions. A position marked unlinked (no listing) or unpriced (no daily figures yet, e.g. opened today) counts with its cost basis only and is left out of portfolio value and return. Portfolio amounts are not converted between currencies: a position's figures are in its listing's currency, which list_positions gives, and portfolio totals add positions up as they are.`
 
 // Deps are the feature use cases the tools call.
 type Deps struct {
