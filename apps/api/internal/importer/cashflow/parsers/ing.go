@@ -68,7 +68,7 @@ func (p *IngParser) ParseAll(rc io.ReadCloser) (iter.Seq2[cashflow.TransactionDa
 		rowNumber := 1 // first data row after header
 		for {
 			record, err := csvReader.Read()
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				return
 			}
 			var td cashflow.TransactionData

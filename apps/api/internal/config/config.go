@@ -296,7 +296,7 @@ func ReadConfig() (*Config, error) {
 	if configPath == "" {
 		configPath = defaultConfigPath
 	}
-	f, err := os.ReadFile(configPath)
+	f, err := os.ReadFile(configPath) //nolint:gosec // the config path is set by the operator (CONFIG_PATH), not by a request
 
 	if err != nil {
 		return nil, fmt.Errorf("config: error opening config file at %s: %w", configPath, err)

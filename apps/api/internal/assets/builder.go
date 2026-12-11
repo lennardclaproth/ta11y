@@ -42,7 +42,7 @@ func (b *Builder) RebuildAll(ctx context.Context, accountID uuid.UUID) error {
 		// If there are no rows we assume no mutations have
 		// been done technically speaking this should never occur
 		// considering a new class always creates a mutation with
-		// an inital worth.
+		// an initial worth.
 		rows = []*Snapshot{
 			{
 				ID:         uuid.New(),

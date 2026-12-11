@@ -42,7 +42,7 @@ func Login(log logging.Logger, registry *auth.Registry, cookies httpx.CookieSett
 		}
 
 		http.SetCookie(w, cookies.FlowCookie(encoded))
-		http.Redirect(w, r, provider.AuthCodeURL(flow), http.StatusFound)
+		http.Redirect(w, r, provider.AuthCodeURL(flow), http.StatusFound) //nolint:gosec // the target is the identity provider's own authorisation URL
 	})
 }
 

@@ -504,10 +504,10 @@ func (s *SQLXAssetsStore) Mutations(ctx context.Context, accID uuid.UUID, sort *
 	args := []any{accID}
 	if take != nil {
 		query += " LIMIT ?"
-		args = append(args, int64(*take))
+		args = append(args, int64(*take)) //nolint:gosec // take and skip come from internal callers, never from a request
 		if skip != nil {
 			query += " OFFSET ?"
-			args = append(args, int64(*skip))
+			args = append(args, int64(*skip)) //nolint:gosec // take and skip come from internal callers, never from a request
 		}
 	}
 	var muts []*assets.Mutation

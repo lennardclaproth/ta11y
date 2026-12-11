@@ -107,11 +107,9 @@ func Callback(
 		http.SetCookie(w, cookies.SessionCookie(issued.Token, issued.Session.ExpiresAt))
 		log.Info(r.Context(), "signed in", "provider", slug, "account_id", issued.Session.AccountID.String())
 
-		target := flow.Redirect
-		if target == "" {
-			target = frontendURL
-		}
-		http.Redirect(w, r, target, http.StatusFound)
+		// Always the configured frontend, never flow.Redirect: the flow cookie is not
+		// signed, so a planted cookie could otherwise send a fresh session anywhere.
+		http.Redirect(w, r, frontendURL, http.StatusFound)
 	})
 }
 

@@ -93,7 +93,7 @@ func (db *DB) WithTx(ctx context.Context, fn func(ctx context.Context) error) er
 	ctxTx := context.WithValue(ctx, transactionContextKey, tx)
 	if err := fn(ctxTx); err != nil {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			return fmt.Errorf("db: rollback tx: %w (original error: %v)", rollbackErr, err)
+			return fmt.Errorf("db: rollback tx: %w (original error: %w)", rollbackErr, err)
 		}
 		return err
 	}

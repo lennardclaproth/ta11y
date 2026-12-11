@@ -81,7 +81,7 @@ func serverBinary(t *testing.T) string {
 		builtBin = filepath.Join(buildDir, name)
 		cmd := exec.Command("go", "build", "-o", builtBin, "github.com/lennardclaproth/ta11y/cmd/ta11y")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			buildErr = fmt.Errorf("build server binary: %v\n%s", err, out)
+			buildErr = fmt.Errorf("build server binary: %w\n%s", err, out)
 		}
 	})
 	if buildErr != nil {
