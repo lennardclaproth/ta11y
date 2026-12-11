@@ -4,7 +4,7 @@
 >
 > **Backend packages:** `internal/portfolio` · `transport/http/handlers/portfolio` · `transport/messaging/handlers/portfolio` · `internal/storage/sqlx_portfolio_store.go`
 >
-> **Related features:** [002] CSV imports · [003] Account management · [005] Market data · [024] Assets · [001] Realtime updates
+> **Related features:** [039] MCP connector (read-only portfolio tools) · [002] CSV imports · [003] Account management · [005] Market data · [024] Assets · [001] Realtime updates
 
 ## Overview
 
@@ -43,6 +43,10 @@ classDiagram
         -QueryStore qs
         +SnapshotsForAccount(ctx, accID, ...) PortfolioSnapshot[]
         +PositionsForAccount(ctx, accID, includeClosed) PositionWithLatestSnapshot[]
+        +Overview(ctx, accID, from, to) Overview
+        +Development(ctx, accID, from, to) DevelopmentPoint[]
+        +PositionReturn(ctx, accID, positionID, from, to) PositionReturn
+        +Transactions(ctx, query) TransactionListResult
     }
     class Builder {
         -marketdata.Queries mdq
@@ -355,7 +359,8 @@ There is **no** rebuild-*request* event; the only async rebuild trigger is `impo
 | Path | Responsibility |
 | --- | --- |
 | `internal/portfolio/commands.go` | Manual create/edit/delete, projection create, bulk import insert + `CommandStore`, change date |
-| `internal/portfolio/queries.go` | Snapshot/position reads, `UnlinkedProducts` for one import + `QueryStore` |
+| `internal/portfolio/queries.go` | Snapshot/position/transaction reads, period overview, development and position return for [039], `UnlinkedProducts` for one import + `QueryStore` |
+| `internal/portfolio/projection_metrics.go` | Read-side arithmetic: return vs cost basis, paid in, period summaries, chained time-weighted return, position weights, signed amounts |
 | `internal/portfolio/builder.go` | Rebuild engine + `PositionStore`/`PortfolioStore`/`TransactionStore`/`Locker`; publishes `portfolio.rebuilt` |
 | `internal/portfolio/transaction.go` · `position.go` · `portfolio.go` · `account.go` | Domain types, position math, snapshots, projection + build errors |
 | `internal/portfolio/events.go` | `TopicRebuilt` + `Rebuilt` |

@@ -1,7 +1,7 @@
 // Package mcp serves ta11y's remote MCP server: the tools an AI client uses to read and
-// tag one account's cashflow. Tools are thin, like HTTP handlers -- they map arguments
-// onto cashflow Commands and Queries, and the account always comes from the bearer
-// token, never from tool input.
+// tag one account's cashflow and to read its investment portfolio. Tools are thin, like
+// HTTP handlers -- they map arguments onto feature Commands and Queries, and the account
+// always comes from the bearer token, never from tool input.
 package mcp
 
 import (
@@ -16,6 +16,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/cashflow"
 	"github.com/lennardclaproth/ta11y/internal/connector"
 	"github.com/lennardclaproth/ta11y/internal/logging"
+	"github.com/lennardclaproth/ta11y/internal/portfolio"
 )
 
 // accessKey is where the verified connector access sits in TokenInfo.Extra.
@@ -23,11 +24,13 @@ const accessKey = "ta11y.access"
 
 // serverInstructions are sent to the client on initialize. They steer the model toward
 // the workflow the connector exists for.
-const serverInstructions = `ta11y is a personal finance ledger. These tools act on the signed-in person's cashflow transactions.
+const serverInstructions = `ta11y is a personal finance ledger. These tools act on the signed-in person's cashflow transactions and read their investment portfolio.
 
 Typical job: tag the untagged transactions. Call list_tags first and reuse an existing tag whenever one fits -- consistent tags are what make the analytics useful. Create a new tag only when nothing existing fits, and keep it short and in the same style as the existing ones. Then call search_transactions with untagged=true to page through what needs tagging, and tag in batches with tag_transactions (by id) or tag_transactions_by_filter (for many rows sharing a description).
 
-Amounts are in euro. Tags you set apply immediately and are recorded as set by this connector, so the person can review them in ta11y.`
+Cashflow amounts are in euro. Tags you set apply immediately and are recorded as set by this connector, so the person can review them in ta11y.
+
+For the investment portfolio, start with get_portfolio_overview or list_positions; get_position_return takes a position_id from list_positions. A position marked unlinked (no listing) or unpriced (no daily figures yet, e.g. opened today) counts with its cost basis only and is left out of portfolio value and return. Portfolio amounts are not converted between currencies: a position's figures are in its listing's currency, which list_positions gives, and portfolio totals add positions up as they are.`
 
 // Deps are the feature use cases the tools call.
 type Deps struct {
@@ -35,6 +38,8 @@ type Deps struct {
 	ConnectorUse     *connector.Commands
 	CashflowQueries  *cashflow.Queries
 	CashflowCommands *cashflow.Commands
+	// PortfolioQueries backs the portfolio tools; without it they are not offered.
+	PortfolioQueries *portfolio.Queries
 }
 
 // NewHandler returns the MCP endpoint: a stateless streamable-HTTP MCP server behind
@@ -51,11 +56,14 @@ type Deps struct {
 func NewHandler(log logging.Logger, deps Deps, version, resourceMetadataURL string) http.Handler {
 	server := sdk.NewServer(&sdk.Implementation{
 		Name:    "ta11y",
-		Title:   "ta11y cashflow",
+		Title:   "ta11y cashflow and portfolio",
 		Version: version,
 	}, &sdk.ServerOptions{Instructions: serverInstructions})
 
 	registerReadTools(server, log, deps)
+	if deps.PortfolioQueries != nil {
+		registerPortfolioTools(server, log, deps)
+	}
 	registerWriteTools(server, log, deps)
 
 	streamable := sdk.NewStreamableHTTPHandler(

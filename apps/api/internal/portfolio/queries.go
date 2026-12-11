@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lennardclaproth/ta11y/internal/date"
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
+	"github.com/lennardclaproth/ta11y/internal/money"
 	"github.com/lennardclaproth/ta11y/internal/sorting"
 )
 
@@ -20,7 +22,11 @@ type Queries struct {
 type QueryStore interface {
 	SnapshotsForAccount(ctx context.Context, accountID uuid.UUID, limit, offset *int, from, to *time.Time, sort *sorting.Direction) ([]*PortfolioSnapshot, error)
 	PositionsWithLatestSnapshot(ctx context.Context, accID uuid.UUID, includeClosed bool) ([]*PositionWithLatestSnapshot, error)
+	// PositionWithLatestSnapshot returns one of the account's positions, nil when it holds none with that id.
+	PositionWithLatestSnapshot(ctx context.Context, accID, positionID uuid.UUID) (*PositionWithLatestSnapshot, error)
 	ImportedProducts(ctx context.Context, accountID, importID uuid.UUID) ([]ImportedProduct, error)
+	PositionSnapshots(ctx context.Context, accountID, positionID uuid.UUID, limit *int, from, to *time.Time, sort *sorting.Direction) ([]*PositionSnapshot, error)
+	FetchForAccount(ctx context.Context, query TransactionListQuery) (*TransactionListResult, error)
 }
 
 // listingResolver answers the same question the rebuild asks when it links a position:
@@ -95,4 +101,144 @@ func (q *Queries) PositionsForAccount(
 		return []*PositionWithLatestSnapshot{}, nil
 	}
 	return positions, nil
+}
+
+// Transactions returns one page of the account's portfolio transactions.
+func (q *Queries) Transactions(ctx context.Context, query TransactionListQuery) (*TransactionListResult, error) {
+	result, err := q.qs.FetchForAccount(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("portfolio transactions: %w", err)
+	}
+	if result == nil {
+		return &TransactionListResult{}, nil
+	}
+	return result, nil
+}
+
+// Overview is the portfolio over a period, plus the open positions its figures leave out
+// because they have no price. Those counts are the current state, not the period's.
+type Overview struct {
+	// Period is nil when the account has no snapshots in the period.
+	Period *PortfolioPeriod
+	// Unlinked positions match no listing.
+	UnlinkedPositions int
+	UnlinkedCostBasis money.Price
+	// Unpriced positions are linked to a listing that has no prices for them yet.
+	UnpricedPositions int
+	UnpricedCostBasis money.Price
+}
+
+// Overview summarizes the account's portfolio between from and to (both optional,
+// inclusive days).
+func (q *Queries) Overview(ctx context.Context, accountID uuid.UUID, from, to *time.Time) (*Overview, error) {
+	baseline, snapshots, err := q.snapshotsWithBaseline(ctx, accountID, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("portfolio overview: %w", err)
+	}
+	positions, err := q.PositionsForAccount(ctx, accountID, false)
+	if err != nil {
+		return nil, fmt.Errorf("portfolio overview: %w", err)
+	}
+	overview := &Overview{Period: SummarizePortfolio(baseline, snapshots)}
+	for _, position := range positions {
+		switch {
+		case position.Unlinked():
+			overview.UnlinkedPositions++
+			overview.UnlinkedCostBasis += position.CostBasis
+		case position.Unpriced():
+			overview.UnpricedPositions++
+			overview.UnpricedCostBasis += position.CostBasis
+		}
+	}
+	return overview, nil
+}
+
+// Development returns the account's daily portfolio series between from and to (both
+// optional, inclusive days), with the time-weighted return chained from the start.
+func (q *Queries) Development(ctx context.Context, accountID uuid.UUID, from, to *time.Time) ([]DevelopmentPoint, error) {
+	baseline, snapshots, err := q.snapshotsWithBaseline(ctx, accountID, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("portfolio development: %w", err)
+	}
+	return DevelopmentSeries(baseline, snapshots), nil
+}
+
+// PositionReturn is one position with its result over a period.
+type PositionReturn struct {
+	Position *PositionWithLatestSnapshot
+	// Period is nil when the position has no snapshots in the period, which is always
+	// the case for an unlinked position.
+	Period *PositionPeriod
+}
+
+// PositionReturn summarizes one of the account's positions between from and to (both
+// optional, inclusive days). It returns ErrPositionNotFound when the account holds no
+// such position.
+func (q *Queries) PositionReturn(ctx context.Context, accountID, positionID uuid.UUID, from, to *time.Time) (*PositionReturn, error) {
+	position, err := q.qs.PositionWithLatestSnapshot(ctx, accountID, positionID)
+	if err != nil {
+		return nil, fmt.Errorf("portfolio position return: %w", err)
+	}
+	if position == nil {
+		return nil, ErrPositionNotFound
+	}
+	result := &PositionReturn{Position: position}
+	if position.Unlinked() {
+		return result, nil
+	}
+
+	to = endOfDay(to)
+	var baseline *PositionSnapshot
+	if from != nil {
+		before := from.Add(-time.Nanosecond)
+		one, desc := 1, sorting.DESC
+		previous, err := q.qs.PositionSnapshots(ctx, accountID, positionID, &one, nil, &before, &desc)
+		if err != nil {
+			return nil, fmt.Errorf("portfolio position return: baseline: %w", err)
+		}
+		if len(previous) > 0 {
+			baseline = previous[0]
+		}
+	}
+	asc := sorting.ASC
+	snapshots, err := q.qs.PositionSnapshots(ctx, accountID, positionID, nil, from, to, &asc)
+	if err != nil {
+		return nil, fmt.Errorf("portfolio position return: %w", err)
+	}
+	result.Period = SummarizePosition(baseline, snapshots)
+	return result, nil
+}
+
+// snapshotsWithBaseline returns the account snapshots between from and to, ascending,
+// together with the last snapshot before from. Changes within the period are measured
+// from that baseline; it is nil when from is nil or nothing precedes it.
+func (q *Queries) snapshotsWithBaseline(ctx context.Context, accountID uuid.UUID, from, to *time.Time) (*PortfolioSnapshot, []*PortfolioSnapshot, error) {
+	to = endOfDay(to)
+	var baseline *PortfolioSnapshot
+	if from != nil {
+		before := from.Add(-time.Nanosecond)
+		one, desc := 1, sorting.DESC
+		previous, err := q.qs.SnapshotsForAccount(ctx, accountID, &one, nil, nil, &before, &desc)
+		if err != nil {
+			return nil, nil, fmt.Errorf("baseline snapshot: %w", err)
+		}
+		if len(previous) > 0 {
+			baseline = previous[0]
+		}
+	}
+	asc := sorting.ASC
+	snapshots, err := q.qs.SnapshotsForAccount(ctx, accountID, nil, nil, from, to, &asc)
+	if err != nil {
+		return nil, nil, fmt.Errorf("snapshots: %w", err)
+	}
+	return baseline, snapshots, nil
+}
+
+// endOfDay widens an inclusive last day to its final instant.
+func endOfDay(to *time.Time) *time.Time {
+	if to == nil {
+		return nil
+	}
+	end := date.EndOfDayUTC(*to)
+	return &end
 }
