@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"testing"
 	"time"
 
@@ -185,5 +186,45 @@ func TestRecoverInterrupted_ReportsAStoreFailure(t *testing.T) {
 
 	if _, err := commands.RecoverInterrupted(context.Background(), time.Now()); err == nil {
 		t.Fatal("expected the list failure to be reported")
+	}
+}
+
+type failingRemover struct {
+	missing map[string]bool
+	tried   []string
+}
+
+func (r *failingRemover) Remove(path string) error {
+	r.tried = append(r.tried, path)
+	if r.missing[path] {
+		return fmt.Errorf("remove %s: %w", path, fs.ErrNotExist)
+	}
+	return errors.New("disk unavailable")
+}
+
+func TestDiscardUploadsRemovesEveryPath(t *testing.T) {
+	remover := &recordingRemover{}
+	commands := NewCommands(&recordingImportStore{}, nil, remover, vendor.Queries{}, account.Queries{}, marketdata.Queries{}, nil)
+
+	if err := commands.DiscardUploads([]string{"a.csv", "b.csv"}); err != nil {
+		t.Fatalf("discard: %v", err)
+	}
+	if len(remover.removed) != 2 || remover.removed[0] != "a.csv" || remover.removed[1] != "b.csv" {
+		t.Fatalf("removed = %v, want [a.csv b.csv]", remover.removed)
+	}
+}
+
+func TestDiscardUploadsSkipsMissingFilesAndReportsTheRest(t *testing.T) {
+	remover := &failingRemover{missing: map[string]bool{"gone.csv": true}}
+	commands := NewCommands(&recordingImportStore{}, nil, remover, vendor.Queries{}, account.Queries{}, marketdata.Queries{}, nil)
+
+	if err := commands.DiscardUploads([]string{"gone.csv"}); err != nil {
+		t.Fatalf("a missing file: err = %v, want nil", err)
+	}
+	if err := commands.DiscardUploads([]string{"gone.csv", "stuck.csv"}); err == nil {
+		t.Fatal("a failed removal: err = nil, want an error")
+	}
+	if len(remover.tried) != 3 {
+		t.Fatalf("tried = %v, want every path tried", remover.tried)
 	}
 }

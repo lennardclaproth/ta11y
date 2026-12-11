@@ -36,7 +36,14 @@ func Delete(log logging.Logger, commands *account.Commands) http.Handler {
 			_ = httpx.JSONEncode(w, http.StatusBadRequest, map[string]string{"account_id": "account_id must be a valid UUID"})
 			return
 		}
-		if err := commands.Delete(r.Context(), actorID, id); err != nil {
+		err = commands.Delete(r.Context(), actorID, id)
+		if errors.Is(err, account.ErrDeletionNotAnnounced) {
+			// The erasure itself is done; only its follow-ups (closing websockets, removing
+			// unfinished uploads) did not run, which an operator has to finish.
+			log.Error(r.Context(), "delete account: deletion not announced", err, "account_id", id.String())
+			err = nil
+		}
+		if err != nil {
 			switch {
 			case errors.Is(err, account.ErrAccountNotFound):
 				_ = httpx.JSONEncode(w, http.StatusNotFound, map[string]string{"error": err.Error()})

@@ -14,7 +14,9 @@ type CommandStore interface {
 	Create(ctx context.Context, acc *Account) error
 	SetEmail(ctx context.Context, id uuid.UUID, email string) error
 	// Delete erases the account and everything held for it, or returns ErrAccountNotFound.
-	Delete(ctx context.Context, id uuid.UUID) error
+	// It returns the stored uploads of the account's unfinished imports: their records are
+	// gone, so nothing else will remove the files.
+	Delete(ctx context.Context, id uuid.UUID) (uploads []string, err error)
 }
 
 // Commands exposes account write-side use cases.
@@ -74,11 +76,14 @@ func (c *Commands) Delete(ctx context.Context, actorID, id uuid.UUID) error {
 	if actorID == id {
 		return ErrCannotDeleteOwnAccount
 	}
-	if err := c.c.Delete(ctx, id); err != nil {
+	uploads, err := c.c.Delete(ctx, id)
+	if err != nil {
 		return fmt.Errorf("delete: %w", err)
 	}
 	if c.b != nil {
-		_ = c.b.Publish(ctx, TopicDeleted, Deleted{AccID: id})
+		if err := c.b.Publish(ctx, TopicDeleted, Deleted{AccID: id, Uploads: uploads}); err != nil {
+			return fmt.Errorf("%w: %w", ErrDeletionNotAnnounced, err)
+		}
 	}
 	return nil
 }

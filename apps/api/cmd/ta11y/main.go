@@ -495,6 +495,9 @@ func registerEventHandlers(bus eventbus.Bus, app *application) error {
 	if err := subscribe(bus, account.TopicDeleted, notify.NewAccountDeletedHandler(app.hub).Handle); err != nil {
 		return err
 	}
+	if err := subscribe(bus, account.TopicDeleted, importerevents.NewAccountDeletedHandler(app.importerCommands, app.log).Handle); err != nil {
+		return err
+	}
 	if err := subscribe(bus, importer.TopicCompleted, notify.NewImportCompletedHandler(app.hub).Handle); err != nil {
 		return err
 	}

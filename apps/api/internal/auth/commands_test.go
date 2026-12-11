@@ -42,12 +42,12 @@ func (m *memoryAccountStore) SetEmail(_ context.Context, id uuid.UUID, email str
 	return nil
 }
 
-func (m *memoryAccountStore) Delete(_ context.Context, id uuid.UUID) error {
+func (m *memoryAccountStore) Delete(_ context.Context, id uuid.UUID) ([]string, error) {
 	if _, ok := m.accounts[id]; !ok {
-		return account.ErrAccountNotFound
+		return nil, account.ErrAccountNotFound
 	}
 	delete(m.accounts, id)
-	return nil
+	return nil, nil
 }
 
 func (m *memoryAccountStore) GetByID(_ context.Context, id uuid.UUID) (*account.Account, error) {

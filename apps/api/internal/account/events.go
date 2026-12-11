@@ -19,4 +19,7 @@ type Created struct {
 // whatever they keep for it in memory, such as open websocket connections, can go too.
 type Deleted struct {
 	AccID uuid.UUID
+	// Uploads are the stored files of imports that had not finished; their records went
+	// with the account, so the importer removes the files.
+	Uploads []string
 }

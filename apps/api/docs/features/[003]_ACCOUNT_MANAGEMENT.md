@@ -143,6 +143,10 @@ and assets projections with everything under them, and the wealth goal. An admin
 cannot delete the account they are signed in with. The allowlist is separate: an address left
 on it signs in again to a new, empty account. The bootstrapped default account is seeded
 again on the next start. An import still running for the account fails once its rows are gone.
+The store hands back the stored uploads of unfinished imports, and `account.deleted` carries them
+to the importer, which removes the files; the notify hub closes the account's websockets and
+refuses any that register later. If the event cannot be published the account is still
+deleted, the request still succeeds, and the failure is logged (`ErrDeletionNotAnnounced`).
 Database backups keep erased rows for up to 7 days.
 
 ## Validation & error mapping
@@ -163,7 +167,7 @@ Database backups keep erased rows for up to 7 days.
 | Topic | Constant | Payload | Published when | Consumers (current code) |
 | --- | --- | --- | --- | --- |
 | `account.created` | `account.TopicCreated` | `Created{AccID uuid.UUID}` | after a successful insert | portfolio projection, assets projection |
-| `account.deleted` | `account.TopicDeleted` | `Deleted{AccID uuid.UUID}` | after a successful delete | notify hub: closes the account's websockets (1008 `account_deleted`) |
+| `account.deleted` | `account.TopicDeleted` | `Deleted{AccID uuid.UUID, Uploads []string}` | after a successful delete | notify hub: closes the account's websockets (1008 `account_deleted`); importer: removes the unfinished uploads |
 
 **Intended vs. implemented fan-out.** `FEATURES.md` describes the fan-out reaching
 portfolio, cashflow, assets, **and** importer. In the refactored tree only **portfolio**
