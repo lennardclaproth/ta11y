@@ -4,6 +4,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -22,6 +24,9 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/cashflow"
 	"github.com/lennardclaproth/ta11y/internal/connector"
 	"github.com/lennardclaproth/ta11y/internal/logging"
+	"github.com/lennardclaproth/ta11y/internal/marketdata"
+	"github.com/lennardclaproth/ta11y/internal/money"
+	"github.com/lennardclaproth/ta11y/internal/portfolio"
 	"github.com/lennardclaproth/ta11y/internal/storage"
 	connectorhttp "github.com/lennardclaproth/ta11y/transport/http/handlers/connector"
 	mcptransport "github.com/lennardclaproth/ta11y/transport/mcp"
@@ -85,6 +90,7 @@ func newConnectorServer(t *testing.T) *connectorServer {
 		ConnectorUse:     commands,
 		CashflowQueries:  cashflow.NewQueries(cashflowStore, ruleStore),
 		CashflowCommands: cashflow.NewCommands(cashflowStore, cashflowStore, ruleStore, ruleStore, accounts),
+		PortfolioQueries: portfolio.NewQueries(storage.NewSQLXPortfolioStore(db), marketdata.NewQueries(storage.NewSQLXMarketDataStore(db), nil)),
 	}, "test", endpoints.ResourceMetadata))
 
 	return &connectorServer{t: t, handler: mux, commands: commands, accountID: accountID, db: db}
@@ -335,6 +341,45 @@ func TestConnectorMCPRefusesWritesWithAReadToken(t *testing.T) {
 	read := s.mcpCall(tokens.AccessToken, "tools/call", map[string]any{"name": "list_tags", "arguments": map[string]any{}})
 	if read["isError"] == true {
 		t.Fatalf("list_tags with a read token = %v", read)
+	}
+}
+
+func TestConnectorPortfolioToolsWorkWithAReadToken(t *testing.T) {
+	s := newConnectorServer(t)
+	ctx := context.Background()
+	store := storage.NewSQLXPortfolioStore(s.db)
+	if err := store.CreateAccount(ctx, portfolio.NewAccount(s.accountID)); err != nil {
+		t.Fatalf("portfolio account: %v", err)
+	}
+	isin := "XS0000000002"
+	unlinked := &portfolio.Position{ID: uuid.New(), AccountID: s.accountID, ISIN: &isin, OpenDate: time.Now().UTC(), Quantity: 1, CostBasis: money.Price(80 * money.Scale)}
+	if err := store.CreateMany(ctx, []*portfolio.Position{unlinked}); err != nil {
+		t.Fatalf("position: %v", err)
+	}
+	_, tokens := s.connect("read")
+
+	for name, arguments := range map[string]map[string]any{
+		"get_portfolio_overview":        {},
+		"list_positions":                {"include_closed": true},
+		"get_position_return":           {"position_id": unlinked.ID.String()},
+		"get_portfolio_development":     {"interval": "month"},
+		"search_portfolio_transactions": {"type": "DIVIDEND"},
+	} {
+		result := s.mcpCall(tokens.AccessToken, "tools/call", map[string]any{"name": name, "arguments": arguments})
+		if result["isError"] == true {
+			t.Fatalf("%s with a read token = %v", name, result)
+		}
+	}
+
+	listed := s.mcpCall(tokens.AccessToken, "tools/call", map[string]any{"name": "list_positions", "arguments": map[string]any{}})
+	structured, _ := listed["structuredContent"].(map[string]any)
+	positions, _ := structured["positions"].([]any)
+	if len(positions) != 1 {
+		t.Fatalf("list_positions = %v, want the unlinked position", listed)
+	}
+	position := positions[0].(map[string]any)
+	if position["unlinked"] != true || position["cost_basis"] != "80.00" || position["market_value"] != nil {
+		t.Fatalf("unlinked position = %v, want flagged, with its cost basis and no value", position)
 	}
 }
 
