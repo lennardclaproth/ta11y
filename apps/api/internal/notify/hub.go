@@ -118,6 +118,10 @@ type Hub struct {
 
 	mu      sync.RWMutex
 	clients map[uuid.UUID]map[*client]struct{}
+	// deleted holds accounts that were erased while the process runs, so a connection
+	// that authenticated just before the erasure is refused when it registers. Account ids
+	// are never reused, and the set only grows by one per deletion.
+	deleted map[uuid.UUID]struct{}
 }
 
 // NewHub creates a Hub with sensible defaults and optional overrides.
@@ -139,6 +143,7 @@ func NewHub(log logging.Logger, opts ...Option) *Hub {
 			},
 		},
 		clients: make(map[uuid.UUID]map[*client]struct{}),
+		deleted: make(map[uuid.UUID]struct{}),
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -189,7 +194,10 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := newClient(h, conn, accountID)
-	h.addClient(c)
+	if !h.addClient(c) {
+		c.close(websocket.ClosePolicyViolation, "account_deleted")
+		return
+	}
 	h.log.Info(r.Context(), "websocket connected", "account_id", accountID.String())
 
 	c.start()
@@ -222,8 +230,12 @@ func (h *Hub) NotifyDataChanged(ctx context.Context, accountID uuid.UUID, event 
 	return sent
 }
 
-// CloseAccount closes every websocket client of accountID and returns how many it closed.
+// CloseAccount closes every websocket client of accountID, refuses any that registers
+// later, and returns how many it closed.
 func (h *Hub) CloseAccount(accountID uuid.UUID) int {
+	h.mu.Lock()
+	h.deleted[accountID] = struct{}{}
+	h.mu.Unlock()
 	clients := h.snapshot(accountID)
 	for _, c := range clients {
 		c.close(websocket.ClosePolicyViolation, "account_deleted")
@@ -248,15 +260,20 @@ func (h *Hub) Close() error {
 	return nil
 }
 
-func (h *Hub) addClient(c *client) {
+// addClient registers c, or reports false when its account was deleted.
+func (h *Hub) addClient(c *client) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if _, gone := h.deleted[c.accountID]; gone {
+		return false
+	}
 	group := h.clients[c.accountID]
 	if group == nil {
 		group = make(map[*client]struct{})
 		h.clients[c.accountID] = group
 	}
 	group[c] = struct{}{}
+	return true
 }
 
 func (h *Hub) removeClient(c *client) {

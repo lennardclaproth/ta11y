@@ -11,9 +11,20 @@ import (
 
 	"github.com/lennardclaproth/ta11y/internal/account"
 	"github.com/lennardclaproth/ta11y/internal/auth"
+	"github.com/lennardclaproth/ta11y/internal/eventbus"
 	"github.com/lennardclaproth/ta11y/internal/logging"
 	accounthttp "github.com/lennardclaproth/ta11y/transport/http/handlers/account"
 )
+
+type failingBus struct{}
+
+func (failingBus) Publish(context.Context, string, any, ...eventbus.PublishOption) error {
+	return errors.New("bus closed")
+}
+func (failingBus) Subscribe(string, eventbus.HandlerFunc) (eventbus.Subscription, error) {
+	return nil, nil
+}
+func (failingBus) Close() error { return nil }
 
 type deleteStore struct {
 	known   map[uuid.UUID]bool
@@ -22,15 +33,15 @@ type deleteStore struct {
 
 func (s *deleteStore) Create(context.Context, *account.Account) error    { return nil }
 func (s *deleteStore) SetEmail(context.Context, uuid.UUID, string) error { return nil }
-func (s *deleteStore) Delete(_ context.Context, id uuid.UUID) error {
+func (s *deleteStore) Delete(_ context.Context, id uuid.UUID) ([]string, error) {
 	if s.failure != nil {
-		return s.failure
+		return nil, s.failure
 	}
 	if !s.known[id] {
-		return account.ErrAccountNotFound
+		return nil, account.ErrAccountNotFound
 	}
 	delete(s.known, id)
-	return nil
+	return nil, nil
 }
 
 func TestDeleteMapsOutcomesToStatuses(t *testing.T) {
@@ -63,6 +74,26 @@ func TestDeleteMapsOutcomesToStatuses(t *testing.T) {
 				t.Fatalf("status = %d, want %d (body %s)", rec.Code, tc.want, rec.Body)
 			}
 		})
+	}
+}
+
+// The erasure is done even when announcing it fails, so the caller is told it succeeded.
+func TestDeleteSucceedsWhenTheAnnouncementFails(t *testing.T) {
+	admin, target := uuid.New(), uuid.New()
+	store := &deleteStore{known: map[uuid.UUID]bool{target: true}}
+	mux := http.NewServeMux()
+	mux.Handle("DELETE /accounts/{account_id}", accounthttp.Delete(logging.NewSlogLogger(nil), account.NewCommands(store, failingBus{})))
+
+	req := httptest.NewRequest(http.MethodDelete, "/accounts/"+target.String(), nil)
+	req = req.WithContext(auth.WithPrincipal(req.Context(), &auth.Principal{AccountID: admin, Admin: true}))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if store.known[target] {
+		t.Fatal("the account was not deleted")
 	}
 }
 

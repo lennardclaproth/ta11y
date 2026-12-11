@@ -301,3 +301,36 @@ func TestHub_CloseAccountClosesOnlyThatAccountsClients(t *testing.T) {
 		t.Fatal("the other account's client was closed too")
 	}
 }
+
+func TestHub_RefusesADeletedAccountThatConnectsLater(t *testing.T) {
+	t.Parallel()
+
+	hub := NewHub(noopLogger{}, WithWriteWait(100*time.Millisecond))
+	t.Cleanup(func() { _ = hub.Close() })
+
+	deleted := uuid.New()
+	if n := hub.CloseAccount(deleted); n != 0 {
+		t.Fatalf("closed %d clients, want 0", n)
+	}
+
+	server := httptest.NewServer(withPrincipal(hub.Handler(), deleted))
+	t.Cleanup(server.Close)
+	wsURL := fmt.Sprintf("ws%s/ws/accounts/%s", strings.TrimPrefix(server.URL, "http"), deleted.String())
+	late, resp, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	if resp != nil {
+		defer func() { _ = resp.Body.Close() }()
+	}
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = late.Close() }()
+	if err := late.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
+	if _, _, err := late.ReadMessage(); !websocket.IsCloseError(err, websocket.ClosePolicyViolation) {
+		t.Fatalf("late client: got %v, want close %d", err, websocket.ClosePolicyViolation)
+	}
+	if len(hub.snapshot(deleted)) != 0 {
+		t.Fatal("the deleted account's late client was registered")
+	}
+}

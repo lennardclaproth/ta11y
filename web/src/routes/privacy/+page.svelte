@@ -101,8 +101,9 @@
 	<h2>Logs</h2>
 	<p>
 		ta11y records technical events, such as a sign-in, with your account id. Its logs never hold
-		your email address or anything from your ledger. Google Cloud also keeps request logs, which
-		include IP addresses. Logs are kept for {logRetention}.
+		your email address or anything from your ledger. Google Cloud also keeps request logs: each
+		holds your IP address and the address requested, and a search in your ledger puts what you
+		searched for in that address. Logs are kept for {logRetention}.
 	</p>
 
 	<h2>How long</h2>

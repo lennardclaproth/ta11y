@@ -184,9 +184,9 @@ func (m *memoryAccounts) SetEmail(_ context.Context, id uuid.UUID, email string)
 	return nil
 }
 
-func (m *memoryAccounts) Delete(_ context.Context, id uuid.UUID) error {
+func (m *memoryAccounts) Delete(_ context.Context, id uuid.UUID) ([]string, error) {
 	delete(m.byID, id)
-	return nil
+	return nil, nil
 }
 
 func (m *memoryAccounts) Exists(_ context.Context, id uuid.UUID) (bool, error) {

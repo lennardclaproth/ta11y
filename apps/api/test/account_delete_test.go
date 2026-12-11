@@ -56,6 +56,14 @@ func TestAccountDeleteErasesEverythingHeldForTheAccount(t *testing.T) {
 			t.Fatalf("create import: %v", err)
 		}
 	}
+	// An upload not processed yet still has its file; only it comes back to be removed.
+	queued := &importer.Import{
+		ID: uuid.New(), Type: importer.ImportTypeCashflow, VendorID: v.ID, AccountID: &gone,
+		Path: "uploads/queued.csv", Status: importer.ImportStatusPending, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := imports.Create(ctx, queued); err != nil {
+		t.Fatalf("create queued import: %v", err)
+	}
 
 	// A manual trade has no import to cascade with, and its account link is only nulled.
 	symbol := "VWRL"
@@ -75,8 +83,12 @@ func TestAccountDeleteErasesEverythingHeldForTheAccount(t *testing.T) {
 	}
 
 	accounts := storage.NewSQLXAccountStore(db)
-	if err := accounts.Delete(ctx, gone); err != nil {
+	uploads, err := accounts.Delete(ctx, gone)
+	if err != nil {
 		t.Fatalf("delete: %v", err)
+	}
+	if len(uploads) != 1 || uploads[0] != queued.Path {
+		t.Fatalf("uploads = %v, want [%s]", uploads, queued.Path)
 	}
 
 	if _, err := accounts.GetByID(ctx, gone); !errors.Is(err, account.ErrAccountNotFound) {
@@ -114,7 +126,7 @@ func TestAccountDeleteErasesEverythingHeldForTheAccount(t *testing.T) {
 		t.Errorf("other account's imports = %d, want 1", n)
 	}
 
-	if err := accounts.Delete(ctx, gone); !errors.Is(err, account.ErrAccountNotFound) {
+	if _, err := accounts.Delete(ctx, gone); !errors.Is(err, account.ErrAccountNotFound) {
 		t.Fatalf("second delete: err = %v, want ErrAccountNotFound", err)
 	}
 }
