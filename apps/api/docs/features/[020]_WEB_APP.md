@@ -46,7 +46,7 @@ boundaries, the four-file component anatomy, and the shared prop vocabulary.
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Public landing page for a signed-out visitor; a signed-in one goes on to `/cashflow` ([040]) |
+| `/` | Public landing page for everyone; its action is **Go to account** once signed in ([040]) |
 | `/login` | Renders without a session, like the landing page |
 | `/cashflow` | Analytics, transactions table, tagging, manual entry |
 | `/portfolio` | Positions, snapshots, manual transactions, rebuild |

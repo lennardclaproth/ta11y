@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LandingPageTemplate from '$lib/components/templates/landing-page/LandingPageTemplate.svelte';
+	import { accountStore } from '$lib/stores/account.svelte';
 </script>
 
 <svelte:head>
@@ -10,4 +11,4 @@
 	/>
 </svelte:head>
 
-<LandingPageTemplate />
+<LandingPageTemplate signedIn={accountStore.hasAccount} resolving={!accountStore.loaded} />

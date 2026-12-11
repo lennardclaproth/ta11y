@@ -26,7 +26,8 @@ const signInPath = '/login';
 
 function redirectToSignIn(): void {
 	if (typeof window === 'undefined') return;
-	if (window.location.pathname === signInPath) return;
+	// The landing page is public: a 401 there, `GET /auth/me` included, means signed out.
+	if (window.location.pathname === signInPath || window.location.pathname === '/') return;
 	window.location.assign(signInHref());
 }
 

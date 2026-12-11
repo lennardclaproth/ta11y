@@ -454,10 +454,9 @@ Go backend.
 → Details: [Web app](%5B020%5D_WEB_APP.md)
 
 ### Landing page [040]
-A signed-out visitor who opens the root gets a public landing page instead of being sent to sign
-in: three questions — where did my money go, how did my investments do, is my wealth growing —
+The root is a public landing page for everyone, signed in or not: three questions — where did my money go, how did my investments do, is my wealth growing —
 each answered by an annotated capture of the page that answers it, then the AI connector, what
-ta11y never asks for, and a sign-in. A signed-in visitor goes straight on into the app. Access
-stays invitation-only, so every call to action is **Sign in**.
+ta11y never asks for, and a call to action: **Sign in**, or **Go to account** once signed in.
+Access stays invitation-only, so there is no sign-up.
 
 → Details: [Landing page](%5B040%5D_LANDING_PAGE.md)

@@ -12,12 +12,19 @@
 	} from '$lib/components/atoms/button/button.variants';
 
 	type Props = {
-		/** Where every sign-in call to action goes. */
-		signInHref?: string;
+		/** A signed-in visitor gets a way into the app instead of a sign-in. */
+		signedIn?: boolean;
+		/** While the session is unknown the action keeps its place but is not shown, so it
+		 *  never reads "Sign in" to someone who is signed in. */
+		resolving?: boolean;
 		class?: string;
 	};
 
-	let { signInHref = '/login', class: className = '' }: Props = $props();
+	let { signedIn = false, resolving = false, class: className = '' }: Props = $props();
+
+	const action = $derived(
+		signedIn ? { label: 'Go to account', href: '/cashflow' } : { label: 'Sign in', href: '/login' }
+	);
 
 	type Chapter = {
 		id: string;
@@ -28,14 +35,18 @@
 		notes: LandingNote[];
 	};
 
-	// The one filled action per region is a link to the sign-in page, drawn as the primary button.
-	const signInClasses = [
+	// The one filled action per region is a link, drawn as the primary button.
+	const actionBaseClasses = [
 		baseButtonClasses,
 		buttonSizeClasses.lg,
 		buttonShapeClasses.default,
 		intentVariantClasses.primary.solid,
 		'px-6 font-medium'
 	].join(' ');
+
+	const actionClasses = $derived(
+		[actionBaseClasses, resolving ? 'invisible' : ''].filter(Boolean).join(' ')
+	);
 
 	const chapters: Chapter[] = [
 		{
@@ -203,7 +214,9 @@
 			<a href="/" class="font-heading text-[2.125rem] leading-none text-slate-900 no-underline"
 				>ta11y</a
 			>
-			<a href={signInHref} class={signInClasses}>Sign in</a>
+			<a href={action.href} class={actionClasses} aria-hidden={resolving || undefined}
+				>{action.label}</a
+			>
 		</div>
 	</header>
 
@@ -221,7 +234,9 @@
 						Import the statements from your bank and broker. ta11y sorts the cashflow, rebuilds your
 						investments and adds up everything you own.
 					</p>
-					<a href={signInHref} class={signInClasses}>Sign in</a>
+					<a href={action.href} class={actionClasses} aria-hidden={resolving || undefined}
+						>{action.label}</a
+					>
 				</div>
 
 				<nav
@@ -319,11 +334,17 @@
 						Get your answers.
 					</h2>
 					<p class="max-w-xl text-base leading-relaxed text-slate-600">
-						ta11y is invitation-only for now. Already invited? Sign in with an account you have;
-						ta11y never sees a password.
+						{#if signedIn}
+							You're signed in. Your ledger is where you left it.
+						{:else}
+							ta11y is invitation-only for now. Already invited? Sign in with an account you have;
+							ta11y never sees a password.
+						{/if}
 					</p>
 				</div>
-				<a href={signInHref} class={signInClasses}>Sign in</a>
+				<a href={action.href} class={actionClasses} aria-hidden={resolving || undefined}
+					>{action.label}</a
+				>
 			</div>
 		</section>
 	</main>

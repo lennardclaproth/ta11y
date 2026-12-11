@@ -10,8 +10,8 @@
 
 	let { children } = $props();
 
-	// The sign-in page renders without a session at all. The root is the public landing page
-	// for a signed-out visitor and the way into the app for a signed-in one.
+	// The sign-in page renders without a session at all. The root is the public landing page,
+	// shown to everyone; it only changes its action once the session is known.
 	const isSignInRoute = $derived(page.url.pathname === '/login');
 	const isLandingRoute = $derived(page.url.pathname === '/');
 
@@ -29,9 +29,9 @@
 				return;
 			}
 			// A fresh sign-in lands on the root; go on to the page the sign-in was started
-			// from, or into the app.
+			// from, if there was one.
 			if (accountStore.hasAccount) {
-				const back = takeReturnPath() ?? (onLanding ? '/cashflow' : null);
+				const back = takeReturnPath();
 				if (back && back !== page.url.pathname + page.url.search) {
 					void goto(back, { replaceState: true });
 				}
@@ -44,14 +44,9 @@
 
 {#if isSignInRoute}
 	{@render children()}
-{:else if isLandingRoute && (accountStore.isEmpty || accountStore.failed)}
-	<!-- The landing page needs no API, so an unreachable server does not hide it. A
-	     signed-in visitor falls through to the spinner while being sent into the app. -->
-	{@render children()}
 {:else if isLandingRoute}
-	<main class="flex min-h-screen items-center justify-center" aria-busy="true">
-		<Spinner size="lg" class="text-slate-400" />
-	</main>
+	<!-- The landing page needs no API, so it renders at once, whatever the session. -->
+	{@render children()}
 {:else if accountStore.hasAccount}
 	{@render children()}
 {:else if accountStore.failed}

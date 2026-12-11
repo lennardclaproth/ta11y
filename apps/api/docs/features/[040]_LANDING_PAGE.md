@@ -9,21 +9,23 @@
 
 ## Overview
 
-A signed-out visitor who opens the root sees what ta11y does before signing in. The page is
+Everyone who opens the root sees what ta11y does, signed in or not. The page is
 built around three questions, each answered by an annotated capture of the page that answers
 it — Cashflow, Portfolio, Assets — then the MCP connector ([039]), what ta11y never asks for,
-and a closing sign-in. Every call to action goes to `/login`; there is no sign-up, because
-access is still invitation-only.
+and a closing call to action. Signed out, every action is **Sign in** (`/login`); signed in,
+it is **Go to account** (`/cashflow`). There is no sign-up, because access is still
+invitation-only.
 
 ## Routing
 
-- The root layout treats `/` as public: it resolves the session as on any route, but a
-  signed-out visitor stays on the landing page instead of being sent to sign in.
-- A signed-in visitor is sent on to the remembered return path, or else to `/cashflow`. A fresh
-  sign-in lands on `/` (the API's callback always does), so this is the way into the app.
-- An unreachable API also shows the landing page rather than the "Can't reach the server"
-  notice: the page needs no API at all.
-- The landing page calls no account-scoped endpoint, so a 401 never bounces it to `/login`.
+- The root layout renders `/` at once for everyone and resolves the session alongside it.
+  Until it is known the actions keep their place but stay invisible, so a signed-in visitor
+  never reads **Sign in**.
+- A signed-out visitor stays; so does a signed-in one, unless a sign-in started from another
+  page left a return path, which is followed. A fresh sign-in lands on `/` (the API's callback
+  always does) and continues from there with **Go to account**.
+- An unreachable API also shows the landing page, with **Sign in**: the page needs no API.
+- A 401 on `/`, `GET /auth/me` included, never redirects to `/login` (`accountStore`).
 
 ## Screenshots
 

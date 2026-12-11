@@ -10,4 +10,8 @@
 	});
 </script>
 
-<Story name="Landing page" args={{ signInHref: '/login' }} />
+<Story name="Signed out" args={{ signedIn: false }} />
+
+<Story name="Signed in" args={{ signedIn: true }} />
+
+<Story name="Resolving the session" args={{ resolving: true }} />
