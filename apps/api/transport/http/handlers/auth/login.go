@@ -18,7 +18,7 @@ import (
 // @Failure 404 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /auth/{provider}/login [get]
-func Login(log logging.Logger, registry *auth.Registry, cookies httpx.CookieSettings, frontendURL string) http.Handler {
+func Login(log logging.Logger, registry *auth.Registry, cookies httpx.CookieSettings) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		slug := r.PathValue("provider")
 		provider, err := registry.Get(slug)
@@ -27,7 +27,7 @@ func Login(log logging.Logger, registry *auth.Registry, cookies httpx.CookieSett
 			return
 		}
 
-		flow, err := auth.NewFlow(provider.Slug(), frontendURL)
+		flow, err := auth.NewFlow(provider.Slug())
 		if err != nil {
 			log.Error(r.Context(), "login: failed to start authentication flow", err)
 			_ = httpx.JSONEncode(w, http.StatusInternalServerError, map[string]string{"error": "failed to start sign-in"})

@@ -107,12 +107,13 @@ func (c *MarketStackClient) GetEOD(ctx context.Context, symbols []string, from, 
 
 	return func(yield func(marketdata.EOD, error) bool) {
 		var (
-			offset int32 = 0
-			total        = -1
+			offset = 0
+			total  = -1
 		)
 		for {
-			// Fetch one page of EOD data
-			page, err := c.fetchEODPage(ctx, symbols, offset, limit, from, to)
+			// Fetch one page of EOD data. offset stays below total, which is checked to fit
+			// an int32 on the first page.
+			page, err := c.fetchEODPage(ctx, symbols, int32(offset), limit, from, to) //nolint:gosec // offset < total <= math.MaxInt32
 			if err != nil {
 				yield(marketdata.EOD{}, fmt.Errorf("GetEOD failed: %w", err))
 				return
@@ -121,6 +122,12 @@ func (c *MarketStackClient) GetEOD(ctx context.Context, symbols []string, from, 
 			// pages we need to fetch. We also deduct the appropriate number of tokens
 			// from the provider based on the total.
 			if total == -1 {
+				// The pagination numbers come from the provider's response: refuse ones that
+				// cannot be right rather than paging on them.
+				if page.Pagination.Total < 0 || page.Pagination.Total > math.MaxInt32 {
+					yield(marketdata.EOD{}, fmt.Errorf("GetEOD failed: implausible total %d", page.Pagination.Total))
+					return
+				}
 				err := c.deductEODTokens(ctx, page.Pagination.Total, limit)
 				if err != nil {
 					yield(marketdata.EOD{}, fmt.Errorf("GetEOD failed: %w", err))
@@ -132,13 +139,17 @@ func (c *MarketStackClient) GetEOD(ctx context.Context, symbols []string, from, 
 			if page.Pagination.Count == 0 || len(page.Data) == 0 {
 				return
 			}
+			if page.Pagination.Count < 0 || page.Pagination.Count > int(limit) {
+				yield(marketdata.EOD{}, fmt.Errorf("GetEOD failed: implausible page count %d for limit %d", page.Pagination.Count, limit))
+				return
+			}
 			// Yield the EODs from this page. If the consumer signals to stop, we return early.
 			if !c.yieldEODs(yield, page) {
 				return
 			}
 			// Move the offset for the next page. If we've reached or exceeded the total, we are done.
-			offset += int32(page.Pagination.Count) //nolint:gosec // a page holds at most the requested limit of rows
-			if total >= 0 && int(offset) >= total {
+			offset += page.Pagination.Count
+			if offset >= total {
 				return
 			}
 		}
@@ -228,9 +239,10 @@ func (c *MarketStackClient) constructEODRequest(ctx context.Context, symbols []s
 // It performs a ceiling division to determine the number of requests needed and calls the provider's DeductTokens method.
 // For example, if there are 2500 total records and the limit is 1000, we need 3 requests (1000 + 1000 + 500), so we deduct 3 tokens.
 // It returns an error if the provider fails to deduct the tokens, which should cause GetEOD to yield an error and stop iteration.
+// GetEOD has checked that total fits an int32; the division keeps the count below it.
 func (c *MarketStackClient) deductEODTokens(ctx context.Context, total int, limit int32) error {
-	requestCount := (int32(total) + limit - 1) / limit //nolint:gosec // ceiling division; a symbol's EOD history is far below MaxInt32 rows
-	return c.ps.DeductTokens(ctx, c.providerName, requestCount)
+	requestCount := (total + int(limit) - 1) / int(limit)              // ceiling division
+	return c.ps.DeductTokens(ctx, c.providerName, int32(requestCount)) //nolint:gosec // at most total/limit+1, and total <= math.MaxInt32
 }
 
 // yieldEODs takes a MarketStack API response page and yields EOD objects to the consumer.
