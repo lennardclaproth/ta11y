@@ -75,6 +75,21 @@ usefully retry. The DEGIRO and N26 parsers check their headers; ING requires `Da
 `Name / Description`, `Debit/credit` and `Amount (EUR)` (a leading byte order mark is
 stripped first).
 
+**ING credit card statement.** The ING parser also reads ING's credit card export. A
+header with a `Card number` column and no `Account` column marks it (names compared
+ignoring case and spaces); that variant reads dates as `2006-01-02` and amounts as
+`1,160.00` (commas only between groups of three), and stores rows with account type
+`credit` instead of `checking`. Amounts are parsed whole in both variants: anything that
+is not a plain number after cleaning (`3.39abc`, `1 160.00`, empty, a bank `1.234,56`)
+fails the row. A sign is ignored; `Debit/credit` alone sets the direction.
+
+The card number is never stored. The column is not read, and whenever the header has a
+card number column — even in a file read as the bank format — every `Card number: …`
+label with its number is cut from the note, and any remaining run of 13–19 digits in
+the note or description is masked to its last four. Rows dedup like bank rows: the
+redaction is the same on every import, so an overlapping export is recognised.
+Settlements ("Transfer to credit card", "AFLOSSING") are ordinary rows.
+
 `failed` counts the rows an ING or N26 statement contains but its parser could not read
 — a bad date, amount or direction. The cashflow `CsvParser` yields every row with its
 error rather than dropping it, and the processor counts it while importing the rest.
@@ -126,6 +141,12 @@ Portfolio's **Import CSV** still opens the brokerage panel directly.
   offered in the bank statement panel and not in the brokerage one.
 - **DEGIRO rows that do not parse are not counted.** Both DEGIRO parsers still skip such a
   row, so `failed` stays 0 for a brokerage import; only ING and N26 count them.
+- **Settlements count until a rule ignores them.** A credit card settlement and the bank
+  transfer that pays it are both imported, so gross totals are inflated until an ignore
+  rule ([035]) catches them.
+- **Two cards, one account.** Identical purchases on the same day with two cards,
+  imported as separate files into one account, have the same identity (the card number is
+  not part of it), so the second is skipped as a duplicate.
 - **ING reads the English export only.** The Dutch headers (`Datum`, `Af Bij`, …) are
   refused as the wrong file.
 - **No count of recurring links.** The import result does not say how many rows were

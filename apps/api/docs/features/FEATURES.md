@@ -102,7 +102,9 @@ per destination what was new, what was already imported and what failed, plus th
 products it brought in that no listing matches yet. On Cashflow, **Import CSV** opens a
 bank statement panel instead (ING, N26), which fills Cashflow only, says when a file is
 not that bank's export, and counts rows it could not read as failed; a DEGIRO statement
-is handed over from there to the brokerage panel.
+is handed over from there to the brokerage panel. An ING account takes both ING exports,
+the bank statement and the credit card statement; card rows are stored without the card
+number.
 
 Repeating the import is safe. Consecutive exports overlap, so a row is recognised by
 what it is — date, product, amount and quantity — and no
