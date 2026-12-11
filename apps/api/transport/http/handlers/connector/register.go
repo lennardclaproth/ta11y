@@ -44,9 +44,15 @@ func newWindowLimiter(perKey, total int, window time.Duration) *windowLimiter {
 	return &windowLimiter{perKey: perKey, total: total, window: window, counts: map[string]int{}, nowFunc: time.Now}
 }
 
+// Which limit refused an event.
+const (
+	limitTotal  = "total"
+	limitPerKey = "per_caller"
+)
+
 // allow records an event for key and reports whether it is within both limits, and
-// otherwise how long until the window resets.
-func (l *windowLimiter) allow(key string) (bool, time.Duration) {
+// otherwise how long until the window resets and which limit refused it.
+func (l *windowLimiter) allow(key string) (bool, time.Duration, string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.nowFunc()
@@ -55,12 +61,15 @@ func (l *windowLimiter) allow(key string) (bool, time.Duration) {
 		l.count = 0
 		clear(l.counts)
 	}
-	if l.count >= l.total || l.counts[key] >= l.perKey {
-		return false, l.window - now.Sub(l.start)
+	if l.count >= l.total {
+		return false, l.window - now.Sub(l.start), limitTotal
+	}
+	if l.counts[key] >= l.perKey {
+		return false, l.window - now.Sub(l.start), limitPerKey
 	}
 	l.count++
 	l.counts[key]++
-	return true, 0
+	return true, 0, ""
 }
 
 // callerKey identifies who is registering: the address the nearest proxy saw, which it
@@ -120,9 +129,9 @@ type RegisterClientResponse struct {
 func RegisterClient(log logging.Logger, commands *connector.Commands) http.Handler {
 	limiter := newWindowLimiter(registrationsPerCaller, registrationsPerWindow, registrationWindow)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		caller := callerKey(r)
-		if ok, retryAfter := limiter.allow(caller); !ok {
-			log.Warn(r.Context(), "connector client registration rate limit reached", "caller", caller)
+		// The caller's address is only a limiter key: it is personal data, so it is never logged.
+		if ok, retryAfter, limit := limiter.allow(callerKey(r)); !ok {
+			log.Warn(r.Context(), "connector client registration rate limit reached", "limit", limit)
 			w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())+1))
 			_ = httpx.JSONEncode(w, http.StatusTooManyRequests, OAuthErrorResponse{
 				Error:            "temporarily_unavailable",
