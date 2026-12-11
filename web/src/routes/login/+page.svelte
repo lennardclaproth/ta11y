@@ -6,7 +6,14 @@
   import Panel from '$lib/components/atoms/panel/Panel.svelte';
   import Spinner from '$lib/components/atoms/spinner/Spinner.svelte';
   import Text from '$lib/components/atoms/typography/Text.svelte';
-  import { listProviders, loginUrl, providerLabel, signInErrorMessage } from '$lib/services/auth';
+  import {
+    listProviders,
+    loginUrl,
+    providerLabel,
+    rememberReturnPath,
+    returnPath,
+    signInErrorMessage
+  } from '$lib/services/auth';
 
   // Sign-in is a full page navigation to the API, which redirects on to the identity
   // provider and back. It is deliberately an <a>, not a fetch: XHR cannot follow the
@@ -16,6 +23,9 @@
 
   // The callback redirects here with ?error=<reason> when a sign-in could not complete.
   const signInError = $derived(signInErrorMessage(page.url.searchParams.get('error')));
+
+  // The page that sent the visitor here, to return to once signed in.
+  const returnTo = $derived(returnPath(page.url.searchParams.get('redirect')));
 
   $effect(() => {
     listProviders()
@@ -69,6 +79,9 @@
         {#each providers as provider (provider)}
           <a
             href={loginUrl(provider)}
+            onclick={() => {
+              if (returnTo) rememberReturnPath(returnTo);
+            }}
             data-sveltekit-reload
             class="inline-flex w-full items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
           >

@@ -24,10 +24,10 @@ func (s *recordingCashflowStore) CreateTransactions(_ context.Context, _ []*cash
 func (s *recordingCashflowStore) UpdateDate(_ context.Context, _, _ uuid.UUID, _ time.Time, _ string) (int, error) {
 	return 0, nil
 }
-func (s *recordingCashflowStore) UpdateTagByIDs(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ string) (int, error) {
+func (s *recordingCashflowStore) UpdateTagByIDs(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ string, _ cashflow.TagSetter) (int, error) {
 	return 0, nil
 }
-func (s *recordingCashflowStore) UpdateTagByFilter(_ context.Context, _ cashflow.TransactionFilters, _ string) (int, error) {
+func (s *recordingCashflowStore) UpdateTagByFilter(_ context.Context, _ cashflow.TransactionFilters, _ string, _ cashflow.TagSetter) (int, error) {
 	return 0, nil
 }
 func (s *recordingCashflowStore) UpdateIgnoredByIDs(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ bool) (int, error) {

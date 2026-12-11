@@ -15,6 +15,9 @@ var (
 	ErrManualCashflowNoteRequired        = fmt.Errorf("note is required")
 	ErrManualCashflowTagRequired         = fmt.Errorf("tag is required")
 	ErrInvalidPurpose                    = fmt.Errorf("purpose must be one of: income, wealth, none")
+	ErrInvalidTagSource                  = fmt.Errorf("tag_source must be either user or connector")
+	ErrTagRequired                       = fmt.Errorf("tag must not be empty")
+	ErrTagTooLong                        = fmt.Errorf("tag must be at most %d characters", TagMaxLength)
 )
 
 // Ignore rule Errors

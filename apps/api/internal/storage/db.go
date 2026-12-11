@@ -40,6 +40,10 @@ const (
 	TableAccounts        = "accounts"
 	TableIdentities      = "identities"
 	TableSessions        = "sessions"
+	TableOAuthClients    = "oauth_clients"
+	TableOAuthGrants     = "oauth_grants"
+	TableOAuthCodes      = "oauth_codes"
+	TableOAuthTokens     = "oauth_tokens" //nolint:gosec // a table name, not a credential
 	TablePositions       = "positions"
 	TablePosSnapshots    = "position_snapshots"
 	TablePortSnapshots   = "portfolio_snapshots"

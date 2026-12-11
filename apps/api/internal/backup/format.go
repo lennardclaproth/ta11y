@@ -169,22 +169,26 @@ type Import struct {
 
 // CashflowTransaction is one ledger row.
 type CashflowTransaction struct {
-	Ref              string                     `json:"ref"`
-	ImportRef        *string                    `json:"import_ref,omitempty"`
-	Description      string                     `json:"description"`
-	Note             string                     `json:"note"`
-	Source           string                     `json:"source"`
-	AmountCents      money.Price                `json:"amount_cents"`
-	Direction        cashflow.CashFlowDirection `json:"direction"`
-	Date             Day                        `json:"date" swaggertype:"string" format:"date"`
-	Tag              string                     `json:"tag"`
-	AccountType      *cashflow.AccountType      `json:"account_type,omitempty"`
-	Ignored          bool                       `json:"ignored"`
-	IgnoredByRuleRef *string                    `json:"ignored_by_rule_ref,omitempty"`
-	IgnoreOverridden bool                       `json:"ignore_overridden"`
-	RowNumber        int                        `json:"row_number"`
-	Checksum         string                     `json:"checksum"`
-	CreatedAt        time.Time                  `json:"created_at"`
+	Ref         string                     `json:"ref"`
+	ImportRef   *string                    `json:"import_ref,omitempty"`
+	Description string                     `json:"description"`
+	Note        string                     `json:"note"`
+	Source      string                     `json:"source"`
+	AmountCents money.Price                `json:"amount_cents"`
+	Direction   cashflow.CashFlowDirection `json:"direction"`
+	Date        Day                        `json:"date" swaggertype:"string" format:"date"`
+	Tag         string                     `json:"tag"`
+	// TagSource says who set the tag [039]; absent in older files, which read as the
+	// person. The client is kept by name, as its id means nothing on another instance.
+	TagSource        cashflow.TagSource    `json:"tag_source,omitempty"`
+	TagSourceClient  *string               `json:"tag_source_client,omitempty"`
+	AccountType      *cashflow.AccountType `json:"account_type,omitempty"`
+	Ignored          bool                  `json:"ignored"`
+	IgnoredByRuleRef *string               `json:"ignored_by_rule_ref,omitempty"`
+	IgnoreOverridden bool                  `json:"ignore_overridden"`
+	RowNumber        int                   `json:"row_number"`
+	Checksum         string                `json:"checksum"`
+	CreatedAt        time.Time             `json:"created_at"`
 }
 
 // IgnoreRule is one rule, with what it has done so far.

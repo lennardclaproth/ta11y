@@ -164,6 +164,26 @@ the run of met months under it), and the month rows.
 
 → Details: [Monthly wealth goal](%5B038%5D_WEALTH_GOAL.md)
 
+### MCP connector [039]
+An AI app such as Claude connects to ta11y as a remote MCP server at `/mcp` (`/api/mcp` when the
+web app is served too) and works on the signed-in person's cashflow: it searches transactions
+(untagged ones included), reads the tag vocabulary, tag and monthly totals and ignore rules, and —
+with write access — tags transactions by id or by filter, ignores them, sets their goal purpose
+and creates and applies ignore rules. The account always comes from the token; nothing portfolio,
+import or admin is reachable, and nothing is deleted.
+
+ta11y is its own OAuth 2.1 authorization server: the app discovers it, registers itself, and
+sends the person to sign in (with the usual identity provider) and to a consent page in the web
+app that names the app, where it sends its results, and what it may do (read, or read and
+change). Tokens are short-lived, stored hashed and revocable, and the sign-in allowlist is
+checked again on every MCP request. **Connected apps** in the account menu lists every app with
+access and disconnects one at once.
+
+Every tag remembers who set it: the person, or a connected app (and which). The ledger shows it
+in a **Tagged by** column with a filter; tagging by hand makes the person the source again.
+
+→ Details: [MCP connector](%5B039%5D_MCP_CONNECTOR.md)
+
 ### Recurring items [033]
 Users see their subscriptions, fixed costs and recurring income in one place: to or from
 whom, how often (monthly, quarterly or yearly), how the amount moved over time, and when the

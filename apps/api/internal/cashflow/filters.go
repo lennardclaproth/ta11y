@@ -18,9 +18,11 @@ type TransactionFilters struct {
 	// chosen, and silently.
 	SourceExact string
 
-	Direction   *CashFlowDirection
-	Tags        []string
-	Untagged    *bool
+	Direction *CashFlowDirection
+	Tags      []string
+	Untagged  *bool
+	// TagSource narrows to tagged rows whose tag was set by that source.
+	TagSource   *TagSource
 	HideIgnored *bool
 	// Purposes OR-matches the goal purpose; PurposeNone matches the rows nobody has
 	// pointed at yet. Empty means no filter on purpose at all.

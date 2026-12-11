@@ -103,3 +103,38 @@ func TestFlowCookieCarriesThePathPrefix(t *testing.T) {
 		t.Fatalf("prefixed flow cookie path = %q", got)
 	}
 }
+
+// The API's public well-known documents are reached at the host root; any other
+// /.well-known/ path stays the site's.
+func TestWithSiteRoutesOnlyThePublicWellKnownPathsToTheAPI(t *testing.T) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "api:"+r.URL.Path)
+	})
+	site := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "site:"+r.URL.Path)
+	})
+	s := &Server{}
+	WithSite("/api/", site)(s)
+	WithPublicEndpoints("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/")(s)
+	h := s.withSite(api)
+
+	for target, want := range map[string]string{
+		"/.well-known/oauth-protected-resource":         "api:/.well-known/oauth-protected-resource",
+		"/.well-known/oauth-protected-resource/api/mcp": "api:/.well-known/oauth-protected-resource/api/mcp",
+		"/.well-known/security.txt":                     "site:/.well-known/security.txt",
+	} {
+		if body, _ := io.ReadAll(get(t, h, http.MethodGet, target).Body); string(body) != want {
+			t.Errorf("%s -> %q, want %q", target, body, want)
+		}
+	}
+}
+
+func TestSiteHandlerForbidsFraming(t *testing.T) {
+	res := get(t, SiteHandler(writeSite(t)), http.MethodGet, "/connect")
+	if got := res.Header().Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+		t.Fatalf("Content-Security-Policy = %q", got)
+	}
+	if got := res.Header().Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("X-Frame-Options = %q", got)
+	}
+}

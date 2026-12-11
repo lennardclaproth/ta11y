@@ -51,6 +51,8 @@
 		onPickerOpenChange?: (open: boolean) => void;
 		/** Opens export and import of the account's data; the entry is left out without it. */
 		onExportImport?: () => void;
+		/** Opens the AI apps connected to the account [039]; the entry is left out without it. */
+		onConnectedApps?: () => void;
 		onSignOut?: () => void;
 		class?: string;
 	};
@@ -71,11 +73,13 @@
 		onPeriodChange,
 		onPickerOpenChange,
 		onExportImport,
+		onConnectedApps,
 		onSignOut,
 		class: className = ''
 	}: Props = $props();
 
 	const exportImportLabel = 'Export and import data';
+	const connectedAppsLabel = 'Connected apps';
 
 	let pickerOpen = $state(false);
 
@@ -216,11 +220,20 @@
 							}
 						]
 					: []),
+				...(onConnectedApps
+					? [
+							{
+								label: connectedAppsLabel,
+								icon: 'heroicons:link',
+								onSelect: onConnectedApps
+							}
+						]
+					: []),
 				{
 					label: 'Sign out',
 					icon: 'heroicons:arrow-right-start-on-rectangle',
 					intent: 'danger' as const,
-					divider: Boolean(onExportImport),
+					divider: Boolean(onExportImport || onConnectedApps),
 					onSelect: onSignOut
 				}
 			]}
@@ -272,6 +285,22 @@
 				>
 					<Icon icon="heroicons:arrow-down-tray" />
 					{exportImportLabel}
+				</Button>
+			</div>
+		{/if}
+
+		{#if onConnectedApps}
+			<div class="border-t border-slate-300 p-4">
+				<Button
+					variant="ghost"
+					intent="secondary"
+					size="lg"
+					shape="default"
+					class="w-full"
+					onclick={onConnectedApps}
+				>
+					<Icon icon="heroicons:link" />
+					{connectedAppsLabel}
 				</Button>
 			</div>
 		{/if}

@@ -14,6 +14,8 @@ type TransactionFilters struct {
 	Direction   string `json:"direction,omitempty"`
 	Tags        string `json:"tags,omitempty"`
 	Untagged    *bool  `json:"untagged,omitempty"`
+	// TagSource narrows to rows whose tag was set by the user or by a connector.
+	TagSource   string `json:"tag_source,omitempty"`
 	HideIgnored *bool  `json:"hide_ignored,omitempty"`
 	// ImportID narrows to the rows one import brought in, ImportedByRule to the rows
 	// one ignore rule ignored. Together they are what "restore everything this rule
@@ -40,6 +42,10 @@ func (tf TransactionFilters) ToAppFilters() (cashflow.TransactionFilters, map[st
 	if purposeErr != nil {
 		problems["filters.purpose"] = purposeErr.Error()
 	}
+	tagSource, tagSourceErr := cashflow.ParseTagSource(tf.TagSource)
+	if tagSourceErr != nil {
+		problems["filters.tag_source"] = tagSourceErr.Error()
+	}
 
 	importID, importErr := optionalUUID(tf.ImportID)
 	if importErr != nil {
@@ -58,6 +64,7 @@ func (tf TransactionFilters) ToAppFilters() (cashflow.TransactionFilters, map[st
 		Direction:       direction,
 		Tags:            cashflow.SplitTags(tf.Tags),
 		Untagged:        tf.Untagged,
+		TagSource:       tagSource,
 		HideIgnored:     tf.HideIgnored,
 		ImportID:        importID,
 		IgnoredByRuleID: ruleID,

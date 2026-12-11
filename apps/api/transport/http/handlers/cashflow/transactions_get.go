@@ -25,6 +25,8 @@ type GetTransactionsRequest struct {
 	Direction   string `query:"direction"`
 	Tags        string `query:"tags"`
 	Untagged    bool   `query:"untagged"`
+	// TagSource narrows to rows whose tag was set by the user or by a connector.
+	TagSource   string `query:"tag_source"`
 	HideIgnored bool   `query:"hide_ignored"`
 	// ImportID narrows the page to the rows one import brought in.
 	ImportID string `query:"import_id"`
@@ -80,6 +82,7 @@ type GetTransactionsResponse struct {
 // @Param       direction query string false "Direction filter: in or out"
 // @Param       tags query string false "Comma-separated tags, e.g. food,travel"
 // @Param       untagged query bool false "Only untagged transactions (empty tag)"
+// @Param       tag_source query string false "Only tagged transactions whose tag was set by: user or connector"
 // @Param       hide_ignored query bool false "Hide ignored transactions"
 // @Param       purpose query string false "Comma-separated goal purpose filter: income, wealth, none"
 // @Param       from query string false "Start date (YYYY-MM-DD)"
@@ -165,6 +168,10 @@ func toTransactionListQuery(accountID uuid.UUID, req GetTransactionsRequest) (ca
 	if purposeErr != nil {
 		problems["purpose"] = purposeErr.Error()
 	}
+	tagSource, tagSourceErr := cashflow.ParseTagSource(req.TagSource)
+	if tagSourceErr != nil {
+		problems["tag_source"] = tagSourceErr.Error()
+	}
 	importID, importErr := optionalUUID(req.ImportID)
 	if importErr != nil {
 		problems["import_id"] = "import_id must be a valid UUID"
@@ -191,6 +198,7 @@ func toTransactionListQuery(accountID uuid.UUID, req GetTransactionsRequest) (ca
 		Direction:       direction,
 		Tags:            cashflow.SplitTags(req.Tags),
 		Untagged:        req.Untagged,
+		TagSource:       tagSource,
 		HideIgnored:     req.HideIgnored,
 		ImportID:        importID,
 		IgnoredByRuleID: ruleID,

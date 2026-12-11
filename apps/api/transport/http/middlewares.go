@@ -95,6 +95,37 @@ func WithCORS(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
+// WithPublicCORS answers CORS for any origin, without credentials, on endpoints that
+// authenticate with a bearer token or OAuth client parameters instead of the session
+// cookie. No cookie is honoured there, so an open origin grants nothing; it is what
+// lets a browser-based MCP client discover, register, obtain tokens and call /mcp.
+func WithPublicCORS() func(http.Handler) http.Handler {
+	exposedHeaders := strings.Join([]string{
+		"WWW-Authenticate", "Mcp-Session-Id", "Mcp-Protocol-Version",
+		observability.HeaderRequestID, observability.HeaderCorrelationID,
+	}, ", ")
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Origin") != "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+				if reqHeaders := r.Header.Get("Access-Control-Request-Headers"); reqHeaders != "" {
+					w.Header().Set("Access-Control-Allow-Headers", reqHeaders)
+				} else {
+					w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID")
+				}
+				w.Header().Set("Access-Control-Expose-Headers", exposedHeaders)
+				w.Header().Set("Access-Control-Max-Age", "600")
+			}
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // WithRequestIdentifiers ensures request/correlation IDs exist on context and response headers.
 func WithRequestIdentifiers() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

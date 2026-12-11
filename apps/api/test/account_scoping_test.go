@@ -111,7 +111,7 @@ func TestCashflowTagByIDsCannotCrossAccounts(t *testing.T) {
 	theirTx := seedTransaction(t, db, theirs, "their rent")
 
 	store := storage.NewSQLXCashflowStore(db)
-	updated, err := store.UpdateTagByIDs(t.Context(), mine, []uuid.UUID{theirTx}, "hijacked")
+	updated, err := store.UpdateTagByIDs(t.Context(), mine, []uuid.UUID{theirTx}, "hijacked", cashflow.TaggedByUser())
 	if err != nil {
 		t.Fatalf("update tag: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestCashflowTagByFilterCannotCrossAccounts(t *testing.T) {
 	seedTransaction(t, db, theirs, "their rent")
 
 	store := storage.NewSQLXCashflowStore(db)
-	updated, err := store.UpdateTagByFilter(t.Context(), cashflow.TransactionFilters{AccountID: mine}, "mine")
+	updated, err := store.UpdateTagByFilter(t.Context(), cashflow.TransactionFilters{AccountID: mine}, "mine", cashflow.TaggedByUser())
 	if err != nil {
 		t.Fatalf("update tag by filter: %v", err)
 	}

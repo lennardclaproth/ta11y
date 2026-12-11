@@ -13,6 +13,10 @@
 		message: string;
 		confirmLabel?: string;
 		cancelLabel?: string;
+		/** Heading of the notice shown when the action is refused. */
+		failureTitle?: string;
+		/** Shown when the refusal carries no reason of its own. */
+		failureText?: string;
 		onConfirm: () => Promise<void>;
 	};
 
@@ -22,6 +26,8 @@
 		message,
 		confirmLabel = 'Delete',
 		cancelLabel = 'Keep it',
+		failureTitle = 'Nothing was deleted',
+		failureText = 'It could not be deleted. Nothing was changed.',
 		onConfirm
 	}: Props = $props();
 
@@ -41,7 +47,7 @@
 		} catch (err) {
 			const body = err instanceof Error && 'body' in err ? err.body : null;
 			const reason = body && typeof body === 'object' ? (body as Record<string, unknown>).error : null;
-			error = typeof reason === 'string' ? reason : 'It could not be deleted. Nothing was changed.';
+			error = typeof reason === 'string' ? reason : failureText;
 		} finally {
 			busy = false;
 		}
@@ -54,7 +60,7 @@
 			intent="error"
 			surface="inset"
 			gutter="dialog"
-			title="Nothing was deleted"
+			title={failureTitle}
 			class="-mx-5 -mt-4 mb-4"
 		>
 			{error}

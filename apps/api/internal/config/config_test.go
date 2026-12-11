@@ -196,3 +196,48 @@ func TestValidateAuthPosture(t *testing.T) {
 		t.Fatal("unset environment with auth off: expected an error")
 	}
 }
+
+func TestConnectorBaseURL(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  Config
+		want string
+	}{
+		{"explicit wins and drops trailing slash", Config{MCP: MCP{PublicURL: "https://ta11y.example.com/api/"}}, "https://ta11y.example.com/api"},
+		{"derived when serving the web app", Config{Server: Server{WebDir: "/app/web"}, Auth: Auth{FrontendURL: "https://ta11y.example.com/"}}, "https://ta11y.example.com/api"},
+		{"unknown without either", Config{Auth: Auth{FrontendURL: "http://localhost:5199"}}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.cfg.ConnectorBaseURL(); got != tc.want {
+				t.Fatalf("ConnectorBaseURL() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidate_MCPPublicURL(t *testing.T) {
+	cases := []struct {
+		name        string
+		environment string
+		publicURL   string
+		wantErr     bool
+	}{
+		{"empty is fine", "development", "", false},
+		{"http in development", "development", "http://localhost:6060", false},
+		{"relative refused", "development", "/api", true},
+		{"query refused", "development", "https://ta11y.example.com/api?x=1", true},
+		{"http refused outside development", "production", "http://ta11y.example.com/api", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfigForValidation()
+			cfg.Server.Environment = tc.environment
+			cfg.MCP.PublicURL = tc.publicURL
+			err := cfg.validateMCP()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("validateMCP() error = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}

@@ -212,7 +212,8 @@ func exportCashflowTransactions(txs []*cashflow.Transaction) []CashflowTransacti
 		out = append(out, CashflowTransaction{
 			Ref: ref(t.ID), ImportRef: refPtr(t.ImportID), Description: t.Description, Note: t.Note,
 			Source: t.Source, AmountCents: t.AmountCents, Direction: t.Direction, Date: dayOf(t.Date),
-			Tag: t.Tag, AccountType: t.AccountType, Ignored: t.Ignored,
+			Tag: t.Tag, TagSource: t.TagSource, TagSourceClient: t.TagSourceClientName,
+			AccountType: t.AccountType, Ignored: t.Ignored,
 			IgnoredByRuleRef: refPtr(t.IgnoredByRuleID), IgnoreOverridden: t.IgnoreOverridden,
 			RowNumber: t.RowNumber, Checksum: t.Checksum, CreatedAt: t.CreatedAt,
 		})

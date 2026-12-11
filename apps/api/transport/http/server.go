@@ -22,6 +22,10 @@ type Server struct {
 
 	apiPrefix string
 	site      http.Handler
+
+	// publicPaths are endpoints that authenticate with a bearer token or OAuth client
+	// parameters rather than the session cookie; see WithPublicEndpoints.
+	publicPaths []string
 }
 
 // ServerOption configures optional Server behaviour.
@@ -34,6 +38,17 @@ func WithSite(apiPrefix string, site http.Handler) ServerOption {
 	return func(s *Server) {
 		s.apiPrefix = strings.TrimSuffix(apiPrefix, "/")
 		s.site = site
+	}
+}
+
+// WithPublicEndpoints marks paths (exact, or a prefix when ending in "/") that do not
+// authenticate with the session cookie: the MCP endpoint and the OAuth endpoints AI
+// clients call. They carry no ambient authority, so they skip the cookie origin check
+// and answer CORS for any origin without credentials, which browser-based MCP clients
+// need.
+func WithPublicEndpoints(paths ...string) ServerOption {
+	return func(s *Server) {
+		s.publicPaths = append(s.publicPaths, paths...)
 	}
 }
 
@@ -87,8 +102,8 @@ func (s *Server) Run(ctx context.Context) error {
 	handler = WithRequestIdentifiers()(handler)
 	// Origin is checked inside CORS so preflight is still answered, but before routing
 	// so a rejected cross-site mutation never reaches a handler.
-	handler = WithOriginCheck(s.corsOrigins)(handler)
-	handler = WithCORS(s.corsOrigins)(handler)
+	cookieAuthenticated := WithCORS(s.corsOrigins)(WithOriginCheck(s.corsOrigins)(handler))
+	handler = s.withPublicEndpoints(cookieAuthenticated, WithPublicCORS()(handler))
 	handler = s.withSite(handler)
 
 	server := s.newHTTPServer(handler)
@@ -159,8 +174,46 @@ func (s *Server) withSite(api http.Handler) http.Handler {
 	}
 	root := http.NewServeMux()
 	root.Handle(s.apiPrefix+"/", http.StripPrefix(s.apiPrefix, api))
+	// OAuth and protected-resource metadata are looked up at the host's root
+	// (RFC 8414, RFC 9728), whatever path the API itself sits under. Only the public
+	// well-known paths the API serves go there; any other /.well-known/ file is the site's.
+	for _, p := range s.publicPaths {
+		if strings.HasPrefix(p, "/.well-known/") {
+			root.Handle(p, api)
+		}
+	}
 	root.Handle("/", s.site)
 	return root
+}
+
+// withPublicEndpoints sends requests for the public endpoints through public and
+// everything else through cookieAuthenticated.
+func (s *Server) withPublicEndpoints(cookieAuthenticated, public http.Handler) http.Handler {
+	if len(s.publicPaths) == 0 {
+		return cookieAuthenticated
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isPublicPath(r.URL.Path, s.publicPaths) {
+			public.ServeHTTP(w, r)
+			return
+		}
+		cookieAuthenticated.ServeHTTP(w, r)
+	})
+}
+
+func isPublicPath(path string, publicPaths []string) bool {
+	for _, p := range publicPaths {
+		if strings.HasSuffix(p, "/") {
+			if strings.HasPrefix(path, p) {
+				return true
+			}
+			continue
+		}
+		if path == p {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) registerRoutes() {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -25,6 +26,60 @@ type Config struct {
 	DiskStorage DiskStorage `yaml:"disk_storage"`
 	Providers   Providers   `yaml:"providers"`
 	MarketData  MarketData  `yaml:"marketdata"`
+	MCP         MCP         `yaml:"mcp"`
+}
+
+// MCP configures the MCP connector: the remote MCP server and the OAuth authorization
+// server AI clients connect through. It runs whenever auth is enabled and the API's
+// public address is known.
+type MCP struct {
+	// PublicURL is the address clients reach the API at, without a trailing slash --
+	// "https://ta11y.example.com/api" when the API is mounted under APIPrefix. It is the
+	// OAuth issuer and the base of the MCP endpoint's URL. Read from MCP_PUBLIC_URL when
+	// set; when empty and the server also serves the web app, it is FrontendURL plus
+	// APIPrefix.
+	PublicURL string `yaml:"public_url"`
+	// TrustedProxyHops is how many proxies in front of the API append to X-Forwarded-For,
+	// which decides the caller address client registration is rate limited by: 0 takes
+	// the connection's own address, 1 the entry the nearest proxy appended (Cloud Run),
+	// and so on. Entries further left are set by the caller and never used. Read from
+	// MCP_TRUSTED_PROXY_HOPS when set.
+	TrustedProxyHops int `yaml:"trusted_proxy_hops"`
+}
+
+// ConnectorBaseURL returns the API's public base URL for the MCP connector, or "" when
+// it cannot be known, in which case the connector stays off.
+func (c *Config) ConnectorBaseURL() string {
+	if publicURL := strings.TrimRight(strings.TrimSpace(c.MCP.PublicURL), "/"); publicURL != "" {
+		return publicURL
+	}
+	if strings.TrimSpace(c.Server.WebDir) != "" && strings.TrimSpace(c.Auth.FrontendURL) != "" {
+		return strings.TrimRight(strings.TrimSpace(c.Auth.FrontendURL), "/") + APIPrefix
+	}
+	return ""
+}
+
+// validateMCP refuses a public URL clients could not use: it must be absolute, and
+// https outside development, because tokens travel to it.
+func (c *Config) validateMCP() error {
+	if c.MCP.TrustedProxyHops < 0 {
+		return fmt.Errorf("mcp.trusted_proxy_hops must not be negative, got %d", c.MCP.TrustedProxyHops)
+	}
+	raw := strings.TrimSpace(c.MCP.PublicURL)
+	if raw == "" {
+		return nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+		return fmt.Errorf("mcp.public_url must be an absolute http(s) URL, got %q", raw)
+	}
+	if parsed.Scheme == "http" && !isDevelopment(c.Server.Environment) {
+		return fmt.Errorf("mcp.public_url must use https outside development")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("mcp.public_url must not carry a query or fragment")
+	}
+	return nil
 }
 
 // MarketData tunes market-data behaviour that differs per deployment.
@@ -187,6 +242,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateAuthPosture(); err != nil {
+		return err
+	}
+	if err := c.validateMCP(); err != nil {
 		return err
 	}
 	return nil
@@ -359,6 +417,14 @@ func (c *Config) applyEnvOverrides() error {
 		c.MarketData.MaxSeedPages = pages
 	}
 
+	if raw := strings.TrimSpace(os.Getenv("MCP_TRUSTED_PROXY_HOPS")); raw != "" {
+		hops, err := strconv.Atoi(raw)
+		if err != nil {
+			return fmt.Errorf("config: MCP_TRUSTED_PROXY_HOPS must be a number, got %q", raw)
+		}
+		c.MCP.TrustedProxyHops = hops
+	}
+
 	overrideString(&c.Server.Environment, "SERVER_ENVIRONMENT")
 	overrideString(&c.Database.ConnStr, "DATABASE_URL")
 	overrideString(&c.Logging.Level, "LOG_LEVEL")
@@ -366,6 +432,7 @@ func (c *Config) applyEnvOverrides() error {
 	overrideString(&c.Server.WebDir, "WEB_DIR")
 	overrideString(&c.Auth.FrontendURL, "AUTH_FRONTEND_URL")
 	overrideString(&c.Auth.CookieDomain, "AUTH_COOKIE_DOMAIN")
+	overrideString(&c.MCP.PublicURL, "MCP_PUBLIC_URL")
 	overrideList(&c.Server.CORSAllowedOrigins, "CORS_ALLOWED_ORIGINS")
 	overrideList(&c.Auth.AllowedEmails, "AUTH_ALLOWED_EMAILS")
 

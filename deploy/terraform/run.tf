@@ -63,6 +63,9 @@ resource "google_cloud_run_v2_service" "api" {
           GOOGLE_CLIENT_ID           = var.google_client_id
           MARKETDATA_MAX_SEED_PAGES  = tostring(var.max_seed_pages)
           ELASTIC_APM_ACTIVE         = "false"
+          # One proxy (Cloud Run's front end, via the domain mapping) appends the caller's
+          # address to X-Forwarded-For; the MCP registration limit keys on that entry.
+          MCP_TRUSTED_PROXY_HOPS = "1"
         }
         content {
           name  = env.key

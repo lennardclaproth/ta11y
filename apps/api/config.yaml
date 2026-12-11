@@ -33,6 +33,12 @@ auth:
       redirect_url: http://localhost:6060/auth/google/callback
       # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET come from the environment.
 
+# MCP connector: lets ChatGPT / Claude tag transactions over MCP, with ta11y as the OAuth
+# server. On whenever auth is enabled and the public URL is known.
+mcp:
+  public_url: http://localhost:6060  # or MCP_PUBLIC_URL; where clients reach this API
+  trusted_proxy_hops: 0  # or MCP_TRUSTED_PROXY_HOPS; proxies appending X-Forwarded-For (Cloud Run: 1)
+
 logging:
   level: info  # debug, info, warn, error
 

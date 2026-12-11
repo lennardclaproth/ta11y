@@ -248,7 +248,13 @@ func (r *cashflowRestore) writeTransactions(ctx context.Context, importIDs, rule
 			ID: p.id, AccountID: r.accID, Description: t.Description, Note: t.Note, Source: t.Source,
 			AmountCents: t.AmountCents, Direction: t.Direction, Date: t.Date.Time, Checksum: p.checksum,
 			CreatedAt: t.CreatedAt, UpdatedAt: r.now, Tag: t.Tag, RowNumber: t.RowNumber, Ignored: t.Ignored,
-			AccountType: t.AccountType, IgnoreOverridden: t.IgnoreOverridden,
+			AccountType: t.AccountType, IgnoreOverridden: t.IgnoreOverridden, TagSource: cashflow.TagSourceUser,
+		}
+		// A connector's tag keeps naming the app; the client id is not carried, because
+		// the client does not exist on another instance.
+		if t.TagSource == cashflow.TagSourceConnector && t.Tag != "" {
+			tx.TagSource = cashflow.TagSourceConnector
+			tx.TagSourceClientName = t.TagSourceClient
 		}
 		if t.ImportRef != nil {
 			id := importIDs[*t.ImportRef]

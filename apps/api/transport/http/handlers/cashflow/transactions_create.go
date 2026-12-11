@@ -81,6 +81,10 @@ type CreateTransactionResponse struct {
 	IgnoreOverridden bool `json:"ignore_overridden"`
 	// ImportID names the import the row arrived with, null for a manual entry.
 	ImportID *uuid.UUID `json:"import_id"`
+	// TagSource says who set the tag: "user" or "connector".
+	TagSource string `json:"tag_source"`
+	// TagSourceClient names the connected app that set the tag, null when the user did.
+	TagSourceClient *string `json:"tag_source_client"`
 }
 
 // toTransactionResponse maps one cashflow transaction into its API shape. Every
@@ -101,6 +105,8 @@ func toTransactionResponse(tx *cashflow.Transaction) CreateTransactionResponse {
 		IgnoreOverridden: tx.IgnoreOverridden,
 		ImportID:         tx.ImportID,
 		Purpose:          string(tx.Purpose),
+		TagSource:        string(tx.TagSource),
+		TagSourceClient:  tx.TagSourceClientName,
 	}
 }
 
