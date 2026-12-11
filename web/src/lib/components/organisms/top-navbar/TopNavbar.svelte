@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { Pathname } from '$app/types';
 	import Avatar from '$lib/components/atoms/avatar/Avatar.svelte';
@@ -98,6 +99,12 @@
 		void accountStore.signOut();
 	}
 
+	// The AI apps connected to the account are managed on a page of their own [039].
+	function openConnectedApps() {
+		overviewOpen = false;
+		void goto(resolve('/settings/connected-apps'));
+	}
+
 	// Export and import belong to the account, so they open from its menu on every page.
 	let exportImportOpen = $state(false);
 
@@ -125,6 +132,7 @@
 		onPeriodChange={changePeriod}
 		onPickerOpenChange={layout === 'panel' ? (open) => (periodPickerOpen = open) : undefined}
 		onExportImport={openExportImport}
+		onConnectedApps={openConnectedApps}
 		onSignOut={signOut}
 	/>
 {/snippet}

@@ -78,6 +78,7 @@
 	import {
 		cashflowOriginLabel,
 		cashflowTagQuery,
+		cashflowTagSourceQuery,
 		isManualCashflowTransaction,
 		UNTAGGED_FILTER
 	} from '$lib/api/transactions';
@@ -108,6 +109,7 @@
 		tags: { type: 'string[]' },
 		direction: { type: 'string' },
 		purpose: { type: 'string[]' },
+		tag_source: { type: 'string[]' },
 		sort_by: { type: 'string' },
 		sort_order: { type: 'string' },
 		limit: { type: 'number' },
@@ -122,6 +124,7 @@
 	let tagFilter = $state(initial.tags as string[]);
 	let directionFilter = $state(((initial.direction as string) || null) as CashflowDirection | null);
 	let purposeFilter = $state(initial.purpose as string[]);
+	let tagSourceFilter = $state(initial.tag_source as string[]);
 	let sortKey = $state((initial.sort_by as string) || 'date');
 	let sortDirection = $state(((initial.sort_order as string) || 'desc') as SortDirection);
 	let limit = $state((initial.limit as number) || 25);
@@ -220,7 +223,8 @@
 			descriptionFilter.trim() ||
 			tagFilter.length > 0 ||
 			directionFilter ||
-			purposeFilter.length > 0
+			purposeFilter.length > 0 ||
+			tagSourceFilter.length > 0
 		)
 	);
 	const emptyText = $derived(
@@ -241,6 +245,7 @@
 			...cashflowTagQuery(tagFilter),
 			direction: directionFilter ?? undefined,
 			purpose: purposeFilter.join(',') || undefined,
+			tag_source: cashflowTagSourceQuery(tagSourceFilter),
 			sort_by: (sortKey || 'date') as CashflowTransactionsQuery['sort_by'],
 			sort_order: sortDirection,
 			limit,
@@ -257,6 +262,7 @@
 			tags: tagFilter,
 			direction: directionFilter ?? '',
 			purpose: purposeFilter,
+			tag_source: tagSourceFilter,
 			sort_by: sortKey,
 			sort_order: sortDirection,
 			limit,
@@ -515,6 +521,7 @@
 					tags: tagFilter.join(',') || undefined,
 					direction: directionFilter ?? undefined,
 					purpose: purposeFilter.join(',') || undefined,
+					tag_source: cashflowTagSourceQuery(tagSourceFilter),
 					from: from || undefined,
 					to: to || undefined,
 					hide_ignored: true
@@ -1274,6 +1281,7 @@
 		bind:tagFilter
 		bind:directionFilter
 		bind:purposeFilter
+		bind:tagSourceFilter
 		{tagOptions}
 		{emptyText}
 		{onSort}

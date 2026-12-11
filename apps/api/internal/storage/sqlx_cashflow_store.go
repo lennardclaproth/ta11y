@@ -173,9 +173,45 @@ func (s *SQLXCashflowStore) UpdateDate(ctx context.Context, accountID, id uuid.U
 	return updated, nil
 }
 
-// UpdateTagByIDs sets the tag for the given transaction IDs and returns the count updated.
-func (s *SQLXCashflowStore) UpdateTagByIDs(ctx context.Context, accountID uuid.UUID, ids []uuid.UUID, tag string) (int, error) {
-	return s.updateByIDs(ctx, "tag", tag, accountID, ids)
+// UpdateTagByIDs sets the tag for the given transaction IDs, records who set it, and
+// returns the count updated. The account predicate is what stops a caller mutating
+// another account's rows by guessing or replaying transaction ids; rows outside the
+// account simply do not match.
+func (s *SQLXCashflowStore) UpdateTagByIDs(ctx context.Context, accountID uuid.UUID, ids []uuid.UUID, tag string, setBy cashflow.TagSetter) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	query := fmt.Sprintf(
+		`UPDATE %s SET %s, updated_at = ? WHERE account_id = ? AND id IN (?)`,
+		s.tableName, tagAssignment,
+	)
+	args := append(tagAssignmentArgs(tag, setBy), time.Now().UTC(), accountID, ids)
+	expanded, args, err := sqlx.In(query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("cashflow store: expand ids: %w", err)
+	}
+	return s.exec(ctx, s.db.Rebind(expanded), args...)
+}
+
+// tagAssignment writes a tag together with who set it, so the attribution can never
+// drift from the tag it describes.
+const tagAssignment = `tag = ?, tag_source = ?, tag_source_client_id = ?, tag_source_client_name = ?`
+
+func tagAssignmentArgs(tag string, setBy cashflow.TagSetter) []any {
+	source := setBy.Source
+	if source == "" {
+		source = cashflow.TagSourceUser
+	}
+	// Unset attribution goes in as an untyped nil: sqlx.In calls driver.Valuer on its
+	// arguments, and uuid.UUID's value method panics on a nil *uuid.UUID.
+	var clientID, clientName any
+	if setBy.ClientID != nil {
+		clientID = *setBy.ClientID
+	}
+	if setBy.ClientName != nil {
+		clientName = *setBy.ClientName
+	}
+	return []any{tag, string(source), clientID, clientName}
 }
 
 // UpdateIgnoredByIDs sets the ignored flag for the given transaction IDs and returns
@@ -207,9 +243,14 @@ func ignoredByHandAttribution(ignored bool) string {
 	return ""
 }
 
-// UpdateTagByFilter sets the tag for transactions matching filters and returns the count updated.
-func (s *SQLXCashflowStore) UpdateTagByFilter(ctx context.Context, filters cashflow.TransactionFilters, tag string) (int, error) {
-	return s.updateByFilter(ctx, "tag", tag, filters)
+// UpdateTagByFilter sets the tag for transactions matching filters, records who set it,
+// and returns the count updated.
+func (s *SQLXCashflowStore) UpdateTagByFilter(ctx context.Context, filters cashflow.TransactionFilters, tag string, setBy cashflow.TagSetter) (int, error) {
+	whereClause, whereArgs := buildCashflowWhereClause(cashflowQueryFromFilters(filters))
+	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET %s, updated_at = ?%s`, s.tableName, tagAssignment, whereClause))
+	args := append(tagAssignmentArgs(tag, setBy), time.Now().UTC())
+	args = append(args, whereArgs...)
+	return s.exec(ctx, query, args...)
 }
 
 // UpdateIgnoredByFilter sets the ignored flag for transactions matching filters and
@@ -272,28 +313,6 @@ func purposeDirectionPredicate(purpose cashflow.Purpose) (string, []any) {
 		return "", nil
 	}
 	return " AND LOWER(direction) = ?", []any{string(*direction)}
-}
-
-// updateByIDs applies a column update to the given ids, confined to one account. The
-// account predicate is what stops a caller mutating another account's rows by guessing
-// or replaying transaction ids; rows outside the account simply do not match.
-func (s *SQLXCashflowStore) updateByIDs(ctx context.Context, column string, value any, accountID uuid.UUID, ids []uuid.UUID) (int, error) {
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	query := fmt.Sprintf(`UPDATE %s SET %s = ?, updated_at = ? WHERE account_id = ? AND id IN (?)`, s.tableName, column)
-	expanded, args, err := sqlx.In(query, value, time.Now().UTC(), accountID, ids)
-	if err != nil {
-		return 0, fmt.Errorf("cashflow store: expand ids: %w", err)
-	}
-	return s.exec(ctx, s.db.Rebind(expanded), args...)
-}
-
-func (s *SQLXCashflowStore) updateByFilter(ctx context.Context, column string, value any, filters cashflow.TransactionFilters) (int, error) {
-	whereClause, whereArgs := buildCashflowWhereClause(cashflowQueryFromFilters(filters))
-	query := s.db.Rebind(fmt.Sprintf(`UPDATE %s SET %s = ?, updated_at = ?%s`, s.tableName, column, whereClause))
-	args := append([]any{value, time.Now().UTC()}, whereArgs...)
-	return s.exec(ctx, query, args...)
 }
 
 func (s *SQLXCashflowStore) exec(ctx context.Context, query string, args ...any) (int, error) {
@@ -440,6 +459,7 @@ type cashflowQuery struct {
 	Direction       string
 	Tags            []string
 	Untagged        bool
+	TagSource       *cashflow.TagSource
 	HideIgnored     bool
 	ImportID        *uuid.UUID
 	IgnoredByRuleID *uuid.UUID
@@ -467,6 +487,7 @@ func cashflowQueryFromList(query cashflow.TransactionListQuery) cashflowQuery {
 		Direction:       direction,
 		Tags:            query.Tags,
 		Untagged:        query.Untagged,
+		TagSource:       query.TagSource,
 		HideIgnored:     query.HideIgnored,
 		ImportID:        query.ImportID,
 		IgnoredByRuleID: query.IgnoredByRuleID,
@@ -485,6 +506,7 @@ func cashflowQueryFromFilters(filters cashflow.TransactionFilters) cashflowQuery
 		Source:          filters.Source,
 		SourceExact:     filters.SourceExact,
 		Tags:            filters.Tags,
+		TagSource:       filters.TagSource,
 		ImportID:        filters.ImportID,
 		IgnoredByRuleID: filters.IgnoredByRuleID,
 		Purposes:        filters.Purposes,
@@ -557,6 +579,12 @@ func buildCashflowWhereClause(query cashflowQuery) (string, []any) {
 	}
 	if len(tagConditions) > 0 {
 		conditions = append(conditions, "("+strings.Join(tagConditions, " OR ")+")")
+	}
+
+	// Who set a tag only means something for a row that has one.
+	if query.TagSource != nil {
+		conditions = append(conditions, "(tag_source = ? AND TRIM(COALESCE(tag, '')) <> '')")
+		args = append(args, string(*query.TagSource))
 	}
 
 	if query.HideIgnored {

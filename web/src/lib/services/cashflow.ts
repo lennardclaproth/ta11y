@@ -88,6 +88,21 @@ export function mutateMockIgnored(
 	return updated;
 }
 
+/**
+ * Sets the tag of every session row in `ids`, and counts them. Tagging in the app makes the
+ * person the tag's source again [039].
+ */
+function mutateMockTag(ids: Set<string>, tagRaw: string): number {
+	const tag = tagRaw.trim();
+	let updated = 0;
+	mockRows = mockRows.map((tx) => {
+		if (!ids.has(tx.id)) return tx;
+		updated += 1;
+		return { ...tx, tag, tag_source: 'user' as const, tag_source_client: null };
+	});
+	return updated;
+}
+
 function mockTransactions(query: CashflowTransactionsQuery): CashflowTransactionsResponse {
 	const tags = (query.tags ?? '')
 		.split(',')
@@ -110,6 +125,8 @@ function mockTransactions(query: CashflowTransactionsQuery): CashflowTransaction
 		)
 			return false;
 		if (purposes.length > 0 && !purposes.includes(tx.purpose)) return false;
+		if (query.tag_source && (tx.tag === '' || (tx.tag_source ?? 'user') !== query.tag_source))
+			return false;
 		if (!contains(tx.description, query.description)) return false;
 		if (!contains(tx.note, query.note)) return false;
 		if (!contains(tx.source, query.source)) return false;
@@ -238,6 +255,7 @@ export async function changeCashflowTransactionDate(
 export async function tagCashflowTransaction(body: TagTransactionRequest): Promise<void> {
 	if (useMocks) {
 		await delay();
+		mutateMockTag(new Set([body.id]), body.tag);
 		return;
 	}
 	await apiSend<unknown>('POST', '/cashflow/transactions/tag', body);
@@ -249,9 +267,8 @@ export async function tagCashflowTransactionsBySelection(
 ): Promise<CashflowBulkMutationResponse> {
 	if (useMocks) {
 		await delay();
-		const tag = body.tag.trim();
-		mockRows = mockRows.map((tx) => (body.ids.includes(tx.id) ? { ...tx, tag } : tx));
-		return { updated_count: body.ids.length, status: 'ok' };
+		const updated = mutateMockTag(new Set(body.ids), body.tag);
+		return { updated_count: updated, status: 'ok' };
 	}
 	return apiSend<CashflowBulkMutationResponse>(
 		'POST',
@@ -284,7 +301,15 @@ export async function tagCashflowTransactionsByFilter(
 ): Promise<CashflowBulkMutationResponse> {
 	if (useMocks) {
 		await delay();
-		return { updated_count: 0, status: 'ok' };
+		// The same filter the ledger lists with, over every row it matches.
+		const matching = mockTransactions({
+			...body.filters,
+			direction: (body.filters.direction || undefined) as CashflowDirection | undefined,
+			limit: mockRows.length,
+			offset: 0
+		}).data;
+		const updated = mutateMockTag(new Set(matching.map((tx) => tx.id)), body.tag);
+		return { updated_count: updated, status: 'ok' };
 	}
 	return apiSend<CashflowBulkMutationResponse>('POST', '/cashflow/transactions/tag/filter', body);
 }

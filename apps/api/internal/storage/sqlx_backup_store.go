@@ -366,11 +366,13 @@ func (s *SQLXBackupStore) InsertCashflowTransactions(ctx context.Context, txs []
 		INSERT INTO %s (
 			id, account_id, description, note, source, amount_cents,
 			direction, date, checksum, created_at, updated_at, tag,
-			row_number, ignored, import_id, account_type, ignored_by_rule_id, ignore_overridden
+			row_number, ignored, import_id, account_type, ignored_by_rule_id, ignore_overridden,
+			tag_source, tag_source_client_id, tag_source_client_name
 		) VALUES (
 			:id, :account_id, :description, :note, :source, :amount_cents,
 			:direction, :date, :checksum, :created_at, :updated_at, :tag,
-			:row_number, :ignored, :import_id, :account_type, :ignored_by_rule_id, :ignore_overridden
+			:row_number, :ignored, :import_id, :account_type, :ignored_by_rule_id, :ignore_overridden,
+			:tag_source, :tag_source_client_id, :tag_source_client_name
 		)
 	`, s.cashflowTable), txs)
 	return err

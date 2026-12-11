@@ -5,6 +5,7 @@
 
 	import Spinner from '$lib/components/atoms/spinner/Spinner.svelte';
 	import { accountStore } from '$lib/stores/account.svelte';
+	import { signInHref } from '$lib/services/auth';
 
 	let { children } = $props();
 
@@ -14,10 +15,11 @@
 	$effect(() => {
 		if (isSignInRoute) return;
 		void accountStore.ensureLoaded().then(() => {
-			// A signed-out visitor is sent to sign in. `accountStore` also redirects on a
-			// 401 from any later request, which covers a session lapsing mid-visit.
+			// A signed-out visitor is sent to sign in, and brought back here afterwards (the
+			// consent page of a connecting AI app relies on that). `accountStore` also
+			// redirects on a 401 from any later request, which covers a session lapsing.
 			if (accountStore.isEmpty) {
-				window.location.assign('/login');
+				window.location.assign(signInHref());
 			}
 		});
 	});

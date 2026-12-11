@@ -82,6 +82,18 @@
 	</div>
 </Story>
 
+<!-- Only the rows a connected AI app tagged [039]: the Tagged by column names the app. -->
+<Story name="Tagged by a connected app" asChild>
+	<div class="h-[28rem] rounded-2xl border border-slate-200 bg-white">
+		<CashflowTransactionsTable
+			rows={cashflowTransactions.filter((tx) => tx.tag_source === 'connector')}
+			total={cashflowTransactions.filter((tx) => tx.tag_source === 'connector').length}
+			tagSourceFilter={['connector']}
+			{tagOptions}
+		/>
+	</div>
+</Story>
+
 <Story name="Loading" asChild>
 	<div class="h-[28rem] rounded-2xl border border-slate-200 bg-white">
 		<CashflowTransactionsTable rows={[]} loading {tagOptions} />

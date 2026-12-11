@@ -128,7 +128,7 @@ func GetCashflowTagDistribution(log logging.Logger, queries *cashflow.Queries) h
 // TagTransaction applies a tag to an existing transaction.
 //
 // @Summary     Tag a transaction
-// @Description Apply a tag to a transaction by id
+// @Description Apply a tag to a transaction by id. The tag is recorded as set by the user.
 // @Accept      application/json
 // @Produce     application/json
 // @Param       payload body TagTransactionRequest true "Tag request"
@@ -153,7 +153,7 @@ func TagTransaction(log logging.Logger, commands *cashflow.Commands) http.Handle
 			return
 		}
 
-		if err := commands.TagByID(r.Context(), accountID, req.ID, req.Tag); err != nil {
+		if err := commands.TagByID(r.Context(), accountID, req.ID, req.Tag, cashflow.TaggedByUser()); err != nil {
 			log.Error(r.Context(), "cashflow tag transaction: failed to update transaction", err)
 			_ = httpx.JSONEncode(w, http.StatusInternalServerError, map[string]string{"error": "failed to tag cashflow transaction"})
 			return
@@ -166,7 +166,7 @@ func TagTransaction(log logging.Logger, commands *cashflow.Commands) http.Handle
 // TagTransactionsBySelection applies a tag to a list of transaction IDs.
 //
 // @Summary     Tag selected cashflow transactions
-// @Description Apply/overwrite tag for selected transaction IDs.
+// @Description Apply/overwrite tag for selected transaction IDs. The tag is recorded as set by the user.
 // @Accept      application/json
 // @Produce     application/json
 // @Param       payload body TagTransactionsBySelectionRequest true "Selection tag request"
@@ -196,7 +196,7 @@ func TagTransactionsBySelection(log logging.Logger, commands *cashflow.Commands)
 			return
 		}
 
-		updated, err := commands.TagByIDs(r.Context(), accountID, req.IDs, req.Tag)
+		updated, err := commands.TagByIDs(r.Context(), accountID, req.IDs, req.Tag, cashflow.TaggedByUser())
 		if err != nil {
 			log.Error(r.Context(), "cashflow tag selection: failed to update transactions", err)
 			_ = httpx.JSONEncode(w, http.StatusInternalServerError, map[string]string{"error": "failed to tag selected cashflow transactions"})
@@ -213,7 +213,7 @@ func TagTransactionsBySelection(log logging.Logger, commands *cashflow.Commands)
 // TagTransactionsByFilter applies a tag to all transactions matching the filter.
 //
 // @Summary     Tag filtered cashflow transactions
-// @Description Apply/overwrite tag for all transactions that match the supplied filter.
+// @Description Apply/overwrite tag for all transactions that match the supplied filter. The tag is recorded as set by the user.
 // @Accept      application/json
 // @Produce     application/json
 // @Param       payload body TagTransactionsByFilterRequest true "Filter tag request"
@@ -245,7 +245,7 @@ func TagTransactionsByFilter(log logging.Logger, commands *cashflow.Commands) ht
 			return
 		}
 
-		result, err := commands.TagByFilter(r.Context(), req.Tag, accountID, filters)
+		result, err := commands.TagByFilter(r.Context(), req.Tag, accountID, filters, cashflow.TaggedByUser())
 		if err != nil {
 			log.Error(r.Context(), "cashflow tag filter: failed to update transactions", err)
 			_ = httpx.JSONEncode(w, http.StatusInternalServerError, map[string]string{"error": "failed to tag filtered cashflow transactions"})

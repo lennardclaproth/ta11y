@@ -1,3 +1,4 @@
+import { tagSources, type TagSource } from '$lib/api/types';
 import { purposeLabel } from '$lib/api/wealthgoal';
 
 /**
@@ -9,3 +10,14 @@ export const purposeFilterOptions = [
 	{ value: 'wealth', label: purposeLabel.wealth },
 	{ value: 'none', label: 'No purpose' }
 ];
+
+const tagSourceFilterLabel: Record<TagSource, string> = {
+	user: 'You',
+	connector: 'A connected app'
+};
+
+/** The "Tagged by" header filter [039]: tags set in the app, or by a connected AI app. */
+export const tagSourceFilterOptions = tagSources.map((value) => ({
+	value,
+	label: tagSourceFilterLabel[value]
+}));

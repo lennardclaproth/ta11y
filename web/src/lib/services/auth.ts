@@ -64,8 +64,29 @@ export async function logout(): Promise<void> {
  * The URL that starts a sign-in. It is a full page navigation rather than a fetch: the
  * flow is a redirect to the identity provider and back, which XHR cannot follow.
  */
-export function loginUrl(provider: string): string {
-	return `${apiBaseUrl}/auth/${encodeURIComponent(provider)}/login`;
+export function loginUrl(provider: string, returnTo: string | null = null): string {
+	const url = `${apiBaseUrl}/auth/${encodeURIComponent(provider)}/login`;
+	if (!returnTo || typeof window === 'undefined') return url;
+	// The API only honours a return address on the app's own origin, so it is sent whole.
+	return `${url}?redirect=${encodeURIComponent(window.location.origin + returnTo)}`;
+}
+
+/**
+ * The in-app path a sign-in should return to, from the sign-in page's `redirect` parameter.
+ * Only a same-origin path is taken -- `//host` and anything absolute are not -- so the
+ * parameter can never send someone off the app.
+ */
+export function returnPath(raw: string | null): string | null {
+	if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return null;
+	if (raw === '/login' || raw.startsWith('/login?')) return null;
+	return raw;
+}
+
+/** The sign-in page, carrying the current page to come back to after signing in. */
+export function signInHref(): string {
+	if (typeof window === 'undefined') return '/login';
+	const here = window.location.pathname + window.location.search;
+	return here === '/' ? '/login' : `/login?redirect=${encodeURIComponent(here)}`;
 }
 
 /** Human-readable text for the `error` code the callback redirects back with. */

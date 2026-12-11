@@ -365,9 +365,17 @@ function fixturePurpose(tx: Omit<CashflowTransaction, 'purpose'>): TransactionPu
 	return purpose;
 }
 
+/**
+ * Tags a connected AI app set [039], so the "Tagged by" filter has rows of both kinds. The
+ * fixtures pretend the groceries were tagged that way.
+ */
+const connectorTags = new Set(['groceries']);
+
 export const cashflowTransactions: CashflowTransaction[] = transactions.map((tx) => ({
 	...tx,
-	purpose: fixturePurpose(tx)
+	purpose: fixturePurpose(tx),
+	tag_source: connectorTags.has(tx.tag) ? 'connector' : 'user',
+	tag_source_client: connectorTags.has(tx.tag) ? 'Claude' : null
 }));
 
 /** Monthly incoming/outgoing/net totals (1e6-scaled). First-of-month keys, oldest → newest. */

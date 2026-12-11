@@ -526,6 +526,14 @@ definitions:
         type: string
       tag:
         type: string
+      tag_source:
+        allOf:
+        - $ref: '#/definitions/cashflow.TagSource'
+        description: |-
+          TagSource says who set the tag [039]; absent in older files, which read as the
+          person. The client is kept by name, as its id means nothing on another instance.
+      tag_source_client:
+        type: string
     type: object
   backup.CountResponse:
     properties:
@@ -936,6 +944,13 @@ definitions:
         type: string
       tag:
         type: string
+      tag_source:
+        description: 'TagSource says who set the tag: "user" or "connector".'
+        type: string
+      tag_source_client:
+        description: TagSourceClient names the connected app that set the tag, null
+          when the user did.
+        type: string
     type: object
   cashflow.CreateTransactionsRequest:
     properties:
@@ -1286,6 +1301,14 @@ definitions:
           $ref: '#/definitions/cashflow.TagDistributionEntryResponse'
         type: array
     type: object
+  cashflow.TagSource:
+    enum:
+    - user
+    - connector
+    type: string
+    x-enum-varnames:
+    - TagSourceUser
+    - TagSourceConnector
   cashflow.TagTransactionRequest:
     properties:
       id:
@@ -1330,6 +1353,177 @@ definitions:
       name:
         type: string
       rhythm:
+        type: string
+    type: object
+  connector.AuthorizationServerMetadataResponse:
+    properties:
+      authorization_endpoint:
+        type: string
+      authorization_response_iss_parameter_supported:
+        type: boolean
+      code_challenge_methods_supported:
+        items:
+          type: string
+        type: array
+      grant_types_supported:
+        items:
+          type: string
+        type: array
+      issuer:
+        type: string
+      registration_endpoint:
+        type: string
+      response_modes_supported:
+        items:
+          type: string
+        type: array
+      response_types_supported:
+        items:
+          type: string
+        type: array
+      revocation_endpoint:
+        type: string
+      revocation_endpoint_auth_methods_supported:
+        items:
+          type: string
+        type: array
+      scopes_supported:
+        items:
+          type: string
+        type: array
+      token_endpoint:
+        type: string
+      token_endpoint_auth_methods_supported:
+        items:
+          type: string
+        type: array
+    type: object
+  connector.ConnectedAppResponse:
+    properties:
+      client_id:
+        type: string
+      client_name:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: string
+      last_used_at:
+        type: string
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  connector.ConnectedAppsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/connector.ConnectedAppResponse'
+        type: array
+    type: object
+  connector.ConsentDecisionRequest:
+    properties:
+      approve:
+        type: boolean
+      client_id:
+        type: string
+      code_challenge:
+        type: string
+      code_challenge_method:
+        type: string
+      redirect_uri:
+        type: string
+      resource:
+        type: string
+      response_type:
+        type: string
+      scope:
+        type: string
+      state:
+        type: string
+    type: object
+  connector.ConsentDecisionResponse:
+    properties:
+      redirect_to:
+        type: string
+    type: object
+  connector.ConsentDetailsResponse:
+    properties:
+      client_id:
+        type: string
+      client_name:
+        type: string
+      redirect_host:
+        description: |-
+          RedirectHost is where the person will be sent, so a look-alike name with an
+          unfamiliar destination can be spotted.
+        type: string
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  connector.OAuthErrorResponse:
+    properties:
+      error:
+        type: string
+      error_description:
+        type: string
+    type: object
+  connector.RegisterClientRequest:
+    properties:
+      client_name:
+        type: string
+      grant_types:
+        items:
+          type: string
+        type: array
+      redirect_uris:
+        items:
+          type: string
+        type: array
+      response_types:
+        items:
+          type: string
+        type: array
+      token_endpoint_auth_method:
+        type: string
+    type: object
+  connector.RegisterClientResponse:
+    properties:
+      client_id:
+        type: string
+      client_id_issued_at:
+        type: integer
+      client_name:
+        type: string
+      grant_types:
+        items:
+          type: string
+        type: array
+      redirect_uris:
+        items:
+          type: string
+        type: array
+      response_types:
+        items:
+          type: string
+        type: array
+      token_endpoint_auth_method:
+        type: string
+    type: object
+  connector.TokenResponse:
+    properties:
+      access_token:
+        type: string
+      expires_in:
+        type: integer
+      refresh_token:
+        type: string
+      scope:
+        type: string
+      token_type:
         type: string
     type: object
   handlers.APIProviderResponse:
@@ -2029,6 +2223,10 @@ definitions:
         type: string
       source:
         type: string
+      tag_source:
+        description: TagSource narrows to rows whose tag was set by the user or by
+          a connector.
+        type: string
       tags:
         type: string
       to:
@@ -2111,6 +2309,33 @@ definitions:
 info:
   contact: {}
 paths:
+  /.well-known/oauth-authorization-server:
+    get:
+      description: RFC 8414 metadata for the MCP connector's authorization server.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/connector.AuthorizationServerMetadataResponse'
+      summary: OAuth authorization server metadata
+      tags:
+      - connector
+  /.well-known/oauth-protected-resource:
+    get:
+      description: RFC 9728 metadata for the MCP endpoint.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      summary: MCP protected resource metadata
+      tags:
+      - connector
   /accounts:
     get:
       description: Returns all accounts.
@@ -3030,6 +3255,10 @@ paths:
         in: path
         name: provider
         required: true
+        type: string
+      - description: Absolute URL on the frontend's origin to return to after sign-in
+        in: query
+        name: redirect
         type: string
       responses:
         "302":
@@ -4253,6 +4482,10 @@ paths:
         in: query
         name: untagged
         type: boolean
+      - description: 'Only tagged transactions whose tag was set by: user or connector'
+        in: query
+        name: tag_source
+        type: string
       - description: Hide ignored transactions
         in: query
         name: hide_ignored
@@ -4535,7 +4768,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Apply a tag to a transaction by id
+      description: Apply a tag to a transaction by id. The tag is recorded as set
+        by the user.
       parameters:
       - description: Tag request
         in: body
@@ -4572,7 +4806,7 @@ paths:
       consumes:
       - application/json
       description: Apply/overwrite tag for all transactions that match the supplied
-        filter.
+        filter. The tag is recorded as set by the user.
       parameters:
       - description: Filter tag request
         in: body
@@ -4610,7 +4844,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Apply/overwrite tag for selected transaction IDs.
+      description: Apply/overwrite tag for selected transaction IDs. The tag is recorded
+        as set by the user.
       parameters:
       - description: Selection tag request
         in: body
@@ -4640,6 +4875,73 @@ paths:
       summary: Tag selected cashflow transactions
       tags:
       - Transactions
+  /connected-apps:
+    get:
+      description: The AI clients connected to the signed-in account over MCP, with
+        their scopes.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/connector.ConnectedAppsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List connected apps
+      tags:
+      - connector
+  /connected-apps/{app_id}:
+    delete:
+      description: Disconnects the client and revokes every token issued to it.
+      parameters:
+      - description: Connected app id
+        in: path
+        name: app_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: Revoked
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Revoke a connected app
+      tags:
+      - connector
   /health:
     get:
       consumes:
@@ -5427,6 +5729,256 @@ paths:
       summary: Search daily-priced instruments
       tags:
       - marketdata
+  /oauth/authorize:
+    get:
+      description: 'Authorization code + PKCE (S256). Browser-facing: redirects to
+        the consent screen, or back to the client with an error.'
+      parameters:
+      - description: Must be code
+        in: query
+        name: response_type
+        required: true
+        type: string
+      - description: Registered client id
+        in: query
+        name: client_id
+        required: true
+        type: string
+      - description: Registered redirect URI
+        in: query
+        name: redirect_uri
+        type: string
+      - description: 'Space-separated: read, write'
+        in: query
+        name: scope
+        type: string
+      - description: Opaque client state
+        in: query
+        name: state
+        type: string
+      - description: PKCE challenge
+        in: query
+        name: code_challenge
+        required: true
+        type: string
+      - description: Must be S256
+        in: query
+        name: code_challenge_method
+        required: true
+        type: string
+      - description: The MCP endpoint (RFC 8707)
+        in: query
+        name: resource
+        type: string
+      responses:
+        "302":
+          description: Redirect to the consent screen or back to the client
+          schema:
+            type: string
+        "400":
+          description: Unknown client or redirect URI
+          schema:
+            type: string
+      summary: OAuth authorization endpoint
+      tags:
+      - connector
+  /oauth/consent:
+    get:
+      description: Validates an authorization request and returns the client and scopes
+        for the consent screen.
+      parameters:
+      - description: Registered client id
+        in: query
+        name: client_id
+        required: true
+        type: string
+      - description: Registered redirect URI
+        in: query
+        name: redirect_uri
+        type: string
+      - description: 'Space-separated: read, write'
+        in: query
+        name: scope
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/connector.ConsentDetailsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Describe a connection request
+      tags:
+      - connector
+    post:
+      consumes:
+      - application/json
+      description: Issues an authorization code on Allow; returns the URL to send
+        the browser to either way.
+      parameters:
+      - description: Decision and the authorization request
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/connector.ConsentDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/connector.ConsentDecisionResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+      summary: Allow or deny a connection request
+      tags:
+      - connector
+  /oauth/register:
+    post:
+      consumes:
+      - application/json
+      description: Dynamic client registration (RFC 7591) for public MCP clients.
+        Redirect URIs must be https, or http on a loopback address.
+      parameters:
+      - description: Client metadata
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/connector.RegisterClientRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/connector.RegisterClientResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+      summary: Register an OAuth client
+      tags:
+      - connector
+  /oauth/revoke:
+    post:
+      consumes:
+      - application/x-www-form-urlencoded
+      description: RFC 7009. Revoking a refresh token disconnects the client; revoking
+        an access token ends that token.
+      parameters:
+      - description: The token to revoke
+        in: formData
+        name: token
+        required: true
+        type: string
+      - description: Registered client id
+        in: formData
+        name: client_id
+        required: true
+        type: string
+      responses:
+        "200":
+          description: Revoked
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+      summary: OAuth token revocation
+      tags:
+      - connector
+  /oauth/token:
+    post:
+      consumes:
+      - application/x-www-form-urlencoded
+      description: grant_type authorization_code (with code_verifier) or refresh_token.
+        Refresh tokens rotate.
+      parameters:
+      - description: authorization_code or refresh_token
+        in: formData
+        name: grant_type
+        required: true
+        type: string
+      - description: Registered client id
+        in: formData
+        name: client_id
+        required: true
+        type: string
+      - description: Authorization code
+        in: formData
+        name: code
+        type: string
+      - description: PKCE verifier
+        in: formData
+        name: code_verifier
+        type: string
+      - description: Redirect URI used for the code
+        in: formData
+        name: redirect_uri
+        type: string
+      - description: Refresh token
+        in: formData
+        name: refresh_token
+        type: string
+      - description: Narrower scope on refresh
+        in: formData
+        name: scope
+        type: string
+      - description: The MCP endpoint (RFC 8707)
+        in: formData
+        name: resource
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/connector.TokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/connector.OAuthErrorResponse'
+      summary: OAuth token endpoint
+      tags:
+      - connector
   /portfolio/positions:
     get:
       consumes:

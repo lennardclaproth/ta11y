@@ -13,7 +13,7 @@ Vendors are named by name, listings by `{symbol, source}`.
 
 | Kind | Holds | Left out (rebuilt) |
 | --- | --- | --- |
-| `cashflow` | transactions (tag, note, ignored state, the rule that ignored them), their imports, ignore rules, recurring items with their links, refused suggestions | — |
+| `cashflow` | transactions (tag and who set it [039], note, ignored state, the rule that ignored them), their imports, ignore rules, recurring items with their links, refused suggestions | — |
 | `portfolio` | transactions and their imports | positions, snapshots |
 | `assets` | hand-kept classes, items (with listing), worth changes of unlisted items, purchases | the portfolio class, mutations of daily-priced items, snapshots |
 | `eods` | every listing — with or without prices — with its name and instrument data (type, ticker, ISIN, description, exchange, region, currency, active), and every day's prices with its split factor | provider rows, API keys, the cached provider catalogue |

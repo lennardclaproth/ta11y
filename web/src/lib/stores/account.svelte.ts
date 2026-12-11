@@ -1,6 +1,6 @@
 import { setUnauthorizedHandler } from '$lib/api/client';
 import { DEMO_ACCOUNT_ID } from '$lib/api/config';
-import { getSession, logout, type Session } from '$lib/services/auth';
+import { getSession, logout, signInHref, type Session } from '$lib/services/auth';
 
 /** How the session resolved, so callers can tell "signed out" from "request failed". */
 export type AccountStatus = 'idle' | 'ready' | 'empty' | 'failed';
@@ -27,7 +27,7 @@ const signInPath = '/login';
 function redirectToSignIn(): void {
 	if (typeof window === 'undefined') return;
 	if (window.location.pathname === signInPath) return;
-	window.location.assign(signInPath);
+	window.location.assign(signInHref());
 }
 
 export const accountStore = {

@@ -38,6 +38,10 @@ func SiteHandler(dir string) http.Handler {
 		}
 
 		w.Header().Set("Cache-Control", "no-cache")
+		// No page of the app may be framed by another site: the consent screen [039] and
+		// every other action button would otherwise be open to clickjacking.
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY")
 		http.ServeFileFS(w, r, root, "index.html")
 	})
 }

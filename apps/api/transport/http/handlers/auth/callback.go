@@ -107,11 +107,9 @@ func Callback(
 		http.SetCookie(w, cookies.SessionCookie(issued.Token, issued.Session.ExpiresAt))
 		log.Info(r.Context(), "signed in", "provider", slug, "account_id", issued.Session.AccountID.String())
 
-		target := flow.Redirect
-		if target == "" {
-			target = frontendURL
-		}
-		http.Redirect(w, r, target, http.StatusFound)
+		// The flow cookie is not signed, so the return address it carries is checked
+		// again here rather than trusted because Login checked it.
+		http.Redirect(w, r, returnTarget(flow.Redirect, frontendURL), http.StatusFound)
 	})
 }
 

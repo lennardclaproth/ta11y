@@ -8,6 +8,7 @@ import (
 	"iter"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/lennardclaproth/ta11y/internal/money"
@@ -177,6 +178,71 @@ type Transaction struct {
 	// rules leave those rows alone, so a transaction put back by hand stays back
 	// through later imports and later applications of the same rule.
 	IgnoreOverridden bool `db:"ignore_overridden"`
+	// TagSource says who set the tag: the person in the web app or a connector.
+	TagSource TagSource `db:"tag_source"`
+	// TagSourceClientID and TagSourceClientName name the connector that set the tag,
+	// nil when a person did.
+	TagSourceClientID   *uuid.UUID `db:"tag_source_client_id"`
+	TagSourceClientName *string    `db:"tag_source_client_name"`
+}
+
+// TagSource records who set a transaction's tag. Only the tag carries it: ignoring a
+// transaction or setting its purpose is not attributed.
+type TagSource string
+
+const (
+	// TagSourceUser is a tag set by the person, in the web app.
+	TagSourceUser TagSource = "user"
+	// TagSourceConnector is a tag set by a connected AI client over MCP.
+	TagSourceConnector TagSource = "connector"
+)
+
+// TagMaxLength is the longest tag the tag column holds.
+const TagMaxLength = 255
+
+// ParseTag trims a tag that is being set, refusing an empty or oversized one.
+func ParseTag(raw string) (string, error) {
+	tag := strings.TrimSpace(raw)
+	if tag == "" {
+		return "", ErrTagRequired
+	}
+	if utf8.RuneCountInString(tag) > TagMaxLength {
+		return "", ErrTagTooLong
+	}
+	return tag, nil
+}
+
+// ParseTagSource reads a tag-source filter. The empty string means no filter.
+func ParseTagSource(raw string) (*TagSource, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return nil, nil
+	case string(TagSourceUser):
+		source := TagSourceUser
+		return &source, nil
+	case string(TagSourceConnector):
+		source := TagSourceConnector
+		return &source, nil
+	default:
+		return nil, ErrInvalidTagSource
+	}
+}
+
+// TagSetter is who is setting a tag, recorded on every row the tag is written to.
+type TagSetter struct {
+	Source     TagSource
+	ClientID   *uuid.UUID
+	ClientName *string
+}
+
+// TaggedByUser attributes a tag to the person using the web app.
+func TaggedByUser() TagSetter {
+	return TagSetter{Source: TagSourceUser}
+}
+
+// TaggedByConnector attributes a tag to a connected client.
+func TaggedByConnector(clientID uuid.UUID, clientName string) TagSetter {
+	return TagSetter{Source: TagSourceConnector, ClientID: &clientID, ClientName: &clientName}
 }
 
 var (
@@ -204,6 +270,7 @@ func NewTransaction(desc, note, source, tag string, direction CashFlowDirection,
 		ImportID:    importID,
 		AccountType: accountType,
 		Tag:         tag,
+		TagSource:   TagSourceUser,
 	}
 	t.Checksum = t.generateChecksum(dedupSeq)
 	return t, nil
