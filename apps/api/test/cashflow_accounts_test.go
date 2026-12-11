@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"path/filepath"
 	"regexp"
 	"testing"
 
@@ -19,28 +18,27 @@ import (
 // the insert fails on the account foreign key. Creating it twice must be harmless,
 // because the account.created handler can be redelivered.
 func TestCashflowAccountProjectionEnablesTransactions(t *testing.T) {
-	eachDialect(t, func(t *testing.T, db *storage.DB) {
-		accountID := seedAccount(t, db, "cashflow@example.com", "cashflow@example.com")
-		store := storage.NewSQLXCashflowStore(db)
+	db := newTestDB(t)
+	accountID := seedAccount(t, db, "cashflow@example.com", "cashflow@example.com")
+	store := storage.NewSQLXCashflowStore(db)
 
-		for range 2 {
-			if err := store.CreateAccount(t.Context(), cashflow.NewAccount(accountID)); err != nil {
-				t.Fatalf("create cashflow projection: %v", err)
-			}
+	for range 2 {
+		if err := store.CreateAccount(t.Context(), cashflow.NewAccount(accountID)); err != nil {
+			t.Fatalf("create cashflow projection: %v", err)
 		}
+	}
 
-		var projections int
-		if err := db.GetContext(t.Context(), &projections,
-			db.Rebind(`SELECT COUNT(*) FROM `+table(db, storage.SchemaCashflow, storage.TableAccounts, "cashflow_accounts")+` WHERE account_id = ?`), accountID,
-		); err != nil {
-			t.Fatalf("count projections: %v", err)
-		}
-		if projections != 1 {
-			t.Fatalf("expected one cashflow projection, got %d", projections)
-		}
+	var projections int
+	if err := db.GetContext(t.Context(), &projections,
+		db.Rebind(`SELECT COUNT(*) FROM `+table(storage.SchemaCashflow, storage.TableAccounts)+` WHERE account_id = ?`), accountID,
+	); err != nil {
+		t.Fatalf("count projections: %v", err)
+	}
+	if projections != 1 {
+		t.Fatalf("expected one cashflow projection, got %d", projections)
+	}
 
-		seedTransaction(t, db, accountID, "groceries")
-	})
+	seedTransaction(t, db, accountID, "groceries")
 }
 
 // An account created before the cashflow account.created handler existed has no
@@ -48,13 +46,13 @@ func TestCashflowAccountProjectionEnablesTransactions(t *testing.T) {
 func TestCashflowAccountsBackfillMigration(t *testing.T) {
 	const backfillVersion = 20261012120000
 
-	db := storage.NewDB(filepath.Join(t.TempDir(), "backfill.db"), storage.Sqlite)
+	db := storage.NewDB(createTestDatabase(t))
 	t.Cleanup(func() {
 		if err := db.Close(); err != nil {
 			t.Errorf("close test db: %v", err)
 		}
 	})
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db.DB.DB, migrations.GetFS(storage.Sqlite))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db.DB.DB, migrations.GetFS())
 	if err != nil {
 		t.Fatalf("create migration provider: %v", err)
 	}
@@ -70,7 +68,7 @@ func TestCashflowAccountsBackfillMigration(t *testing.T) {
 
 	var id string
 	if err := db.GetContext(t.Context(), &id,
-		db.Rebind(`SELECT id FROM cashflow_accounts WHERE account_id = ?`), accountID,
+		db.Rebind(`SELECT id FROM `+table(storage.SchemaCashflow, storage.TableAccounts)+` WHERE account_id = ?`), accountID,
 	); err != nil {
 		t.Fatalf("read backfilled projection: %v", err)
 	}

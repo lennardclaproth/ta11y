@@ -44,15 +44,15 @@ var (
 func NewSQLXMarketDataStore(db *DB) *SQLXMarketDataStore {
 	return &SQLXMarketDataStore{
 		db:             db,
-		providersTable: qualifyTable(db, SchemaMarketData, TableProviders),
-		listingsTable:  qualifyTable(db, SchemaMarketData, TableListings),
-		eodsTable:      qualifyTable(db, SchemaMarketData, TableEOD),
+		providersTable: qualifyTable(SchemaMarketData, TableProviders),
+		listingsTable:  qualifyTable(SchemaMarketData, TableListings),
+		eodsTable:      qualifyTable(SchemaMarketData, TableEOD),
 
-		providerListingsTable: qualifyTable(db, SchemaMarketData, TableProviderListing),
-		catalogueSyncsTable:   qualifyTable(db, SchemaMarketData, TableCatalogueSyncs),
+		providerListingsTable: qualifyTable(SchemaMarketData, TableProviderListing),
+		catalogueSyncsTable:   qualifyTable(SchemaMarketData, TableCatalogueSyncs),
 
-		positionsTable:    qualifyTable(db, SchemaPortfolio, TablePositions),
-		posSnapshotsTable: qualifyTable(db, SchemaPortfolio, TablePosSnapshots),
+		positionsTable:    qualifyTable(SchemaPortfolio, TablePositions),
+		posSnapshotsTable: qualifyTable(SchemaPortfolio, TablePosSnapshots),
 	}
 }
 
@@ -612,9 +612,6 @@ func (s *SQLXMarketDataStore) SearchCatalogue(
 		return nil, 0, err
 	}
 
-	// Ordering is applied to the compound query rather than to a wrapping derived
-	// table: SQLite drops a column's DATETIME affinity when rows flow through a
-	// subquery, which would hand the listing timestamps back as strings.
 	dataQuery := s.db.Rebind(fmt.Sprintf(`
 		%s
 		ORDER BY tracked DESC, symbol ASC, id ASC
@@ -631,7 +628,7 @@ func (s *SQLXMarketDataStore) SearchCatalogue(
 //
 // Each branch CASTs the columns the other side owns to a concrete type rather than
 // emitting bare NULLs: an untyped NULL in a select list has no resolvable type on
-// Postgres when a branch runs on its own, and CAST behaves the same on SQLite.
+// Postgres when a branch runs on its own.
 func (s *SQLXMarketDataStore) catalogueUnion(q string, scope marketdata.CatalogueScope) (string, []any) {
 	pattern := "%" + strings.ToLower(strings.TrimSpace(q)) + "%"
 

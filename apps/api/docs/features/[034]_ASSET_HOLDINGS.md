@@ -115,7 +115,7 @@ write side) and `assets.snapshots.rebuilt`.
 | Instrument catalogue and adoption | `internal/marketdata/quotes.go` |
 | Alpha Vantage fetcher + supported crypto | `internal/marketdata/alphavantage/` |
 | Purchases, derived/manual mutations, linked items | `internal/storage/sqlx_assets_store.go` |
-| Schema (`items.listing_id`, `assets.purchases`) | `apps/api/migrations/{postgres,sqlite}/20261020120000_asset_holdings.sql` |
+| Schema (`items.listing_id`, `assets.purchases`) | `apps/api/migrations/postgres/20261020120000_asset_holdings.sql` |
 | HTTP | `transport/http/handlers/assets/holding.go` · `transport/http/handlers/marketdata/quotes.go` |
 | Holdings sync before snapshot rebuild | `transport/messaging/handlers/assets/snapshots_rebuild_requested.go` |
 

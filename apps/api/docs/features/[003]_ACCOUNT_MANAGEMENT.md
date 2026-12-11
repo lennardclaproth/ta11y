@@ -100,7 +100,7 @@ erDiagram
     }
 ```
 
-Physical names: Postgres `account.accounts`; SQLite flattens to `accounts`. Uniqueness is
+Physical name: `account.accounts`. Uniqueness is
 enforced on **`name`** (not `external_id`). There is no status column — an account has no
 lifecycle/state machine.
 

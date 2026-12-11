@@ -88,7 +88,7 @@ erDiagram
     ACCOUNTS { uuid id PK }
 ```
 
-Physical names: Postgres `wealthgoal.goals`; SQLite `wealth_goals`. The other half of the
+Physical name: `wealthgoal.goals`. The other half of the
 schema is `cashflow.transactions.purpose` (`VARCHAR(16)`, default `''`, CHECK on the three
 values) with an index on `(account_id, date, purpose)`.
 
@@ -150,7 +150,7 @@ projection to keep in step.
 
 | Path | Responsibility |
 | --- | --- |
-| `migrations/{postgres,sqlite}/20261117120000_wealth_goal.sql` | The `purpose` column and the goals table |
+| `migrations/postgres/20261117120000_wealth_goal.sql` | The `purpose` column and the goals table |
 | `internal/wealthgoal/goal.go` | `Goal` and validation (the calendar helper is `date.StartOfMonthUTC`) |
 | `internal/wealthgoal/commands.go` | `SetGoal`, `CommandStore` |
 | `internal/wealthgoal/queries.go` | `CurrentGoal`, `Standing`, `QueryStore`, the month window |

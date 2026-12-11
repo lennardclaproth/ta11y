@@ -103,16 +103,15 @@ The API allows the frontend dev origin (`http://localhost:5199`) out of the box 
 `apps/api/config.yaml` is read relative to the working directory, so the server must run from
 `apps/api` (`make run` and the VS Code "Launch Server" config already do this).
 
-- **Database**: `database.type` is `postgres` (default; local via `make db-up`, or deployed) or
-  `sqlite3` (zero-infra local — set a file connection string like `file:ta11y.db`). Either way the app
-  creates the database if missing and runs migrations on startup.
+- **Database**: Postgres only — locally via `make db-up`, or deployed. The app creates the database
+  if missing and runs migrations on startup.
 - **Server**: `server.port` (default `6060`) and `server.cors_allowed_origins`.
 - **APM** (Elastic) is configured but optional to run locally — the app boots even if no APM server is
   listening. Use `make db-up-all` to also start Elasticsearch / Kibana / APM.
 
 ### Database migrations
 
-Migrations are goose files mirrored under `apps/api/migrations/postgres` and `.../sqlite`. They run
+Migrations are goose files under `apps/api/migrations/postgres`. They run
 automatically on startup in development. Manual goose commands (need `DATABASE_URL`):
 
 ```bash
@@ -182,9 +181,9 @@ Run `make help` for the full list. Highlights:
 ## Testing
 
 - Unit tests: `make test` (fast, no infrastructure).
-- Integration tests: `make test-integration` (in-process SQLite plus a Postgres 16 Testcontainers
-  container, so Docker must be running; or set `TA11Y_TEST_POSTGRES_DSN` to use an existing
-  server). Without either the Postgres subtests skip; when `CI` is true they fail. On Podman,
+- Integration tests: `make test-integration` (a Postgres 16 Testcontainers container, so Docker
+  must be running; or set `TA11Y_TEST_POSTGRES_DSN` to use an existing server). Without either the
+  database tests skip; when `CI` is true they fail. On Podman,
   set `TESTCONTAINERS_RYUK_DISABLED=true` (a killed run can then leave the container behind;
   remove it with `podman rm -f`). See `apps/api/docs/TESTING.md`.
 - Frontend component tests run through Storybook's Vitest addon; there is no top-level `test` script.

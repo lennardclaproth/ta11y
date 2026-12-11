@@ -89,7 +89,7 @@ help:
 	@echo "  make web-build        - Build the frontend for production (web/)"
 	@echo "  make web-env          - Create web/.env from web/.env.example if missing"
 	@echo "  make test             - Run unit tests (fast, no infra)"
-	@echo "  make test-integration - Run integration tests (SQLite + Postgres via Testcontainers; needs Docker)"
+	@echo "  make test-integration - Run integration tests (Postgres via Testcontainers; needs Docker)"
 	@echo "  make test-all         - Run unit and integration tests"
 	@echo "  make test-coverage    - Run tests with coverage report"
 	@echo "  make fmt              - Format code with go fmt"
@@ -129,7 +129,7 @@ test:
 	@echo "Running unit tests..."
 	@go test -v $(API_DIR)/...
 
-## test-integration: Run integration tests (SQLite + Postgres via Testcontainers; needs Docker)
+## test-integration: Run integration tests (Postgres via Testcontainers; needs Docker)
 test-integration:
 	@echo "Running integration tests..."
 	@go test -v -tags=integration $(API_DIR)/...

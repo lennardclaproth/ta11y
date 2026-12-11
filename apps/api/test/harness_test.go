@@ -5,9 +5,9 @@
 // default build by the `integration` tag; run them with `make test-integration`
 // (or `go test -tags=integration ./...`).
 //
-// Two harnesses live here:
-//   - newSQLiteDB / eachDialect build a real, migrated database in-process for
-//     storage-level integration tests.
+// Two harnesses live here, both on a throwaway Postgres database per test:
+//   - newTestDB opens a real, migrated database in-process for storage-level
+//     integration tests.
 //   - startServer builds and runs the actual server binary, then drives it over
 //     real HTTP for black-box end-to-end tests.
 package integration
@@ -99,17 +99,18 @@ type testServer struct {
 	log     *safeBuffer
 }
 
-// startServer launches the real server binary against a throwaway SQLite
-// database and waits until it is healthy. The process is killed on cleanup.
+// startServer launches the real server binary against a throwaway Postgres
+// database and waits until it is healthy. The server migrates the database itself.
+// The process is killed on cleanup.
 func startServer(t *testing.T) *testServer {
 	t.Helper()
 	bin := serverBinary(t)
+	dsn := createTestDatabase(t)
 
 	workDir := t.TempDir() // holds config.yaml; becomes the server's working dir
-	dataDir := t.TempDir() // holds the SQLite DB and disk storage
-	dbPath := filepath.Join(dataDir, "app.db")
+	dataDir := t.TempDir() // disk storage
 	port := freePort(t)
-	writeConfig(t, workDir, port, dbPath, dataDir)
+	writeConfig(t, workDir, port, dsn, dataDir)
 
 	logBuf := &safeBuffer{}
 	cmd := exec.Command(bin)
@@ -121,8 +122,8 @@ func startServer(t *testing.T) *testServer {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start server: %v", err)
 	}
-	// Registered after t.TempDir cleanups, so it runs first (LIFO): the process
-	// is killed and reaped before the temp dirs are removed.
+	// Registered after the database and t.TempDir cleanups, so it runs first (LIFO):
+	// the process is killed and reaped before its database and temp dirs are removed.
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
@@ -225,7 +226,7 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func writeConfig(t *testing.T, dir string, port int, dbPath, dataDir string) {
+func writeConfig(t *testing.T, dir string, port int, dsn, dataDir string) {
 	t.Helper()
 	// host 127.0.0.1: listen on loopback only, which is all the tests use. Listening on
 	// every interface makes Windows Firewall prompt for each freshly built binary.
@@ -234,7 +235,6 @@ func writeConfig(t *testing.T, dir string, port int, dbPath, dataDir string) {
   host: 127.0.0.1
   port: %d
 database:
-  type: sqlite3
   connection_string: "%s"
 logging:
   level: error
@@ -252,7 +252,7 @@ providers:
   alphavantage:
     base_uri: ""
 `
-	content := fmt.Sprintf(tmpl, port, filepath.ToSlash(dbPath), filepath.ToSlash(dataDir))
+	content := fmt.Sprintf(tmpl, port, dsn, filepath.ToSlash(dataDir))
 	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o600); err != nil {
 		t.Fatalf("write config.yaml: %v", err)
 	}
@@ -281,25 +281,20 @@ func (b *safeBuffer) String() string {
 // In-process database (storage-level integration).
 // ---------------------------------------------------------------------------
 
-// newSQLiteDB opens a throwaway SQLite database in a temp directory, applies the
-// real embedded migrations, and registers cleanup. It uses the same
-// storage.NewDB constructor as production and the same embedded migration SQL
-// (migrations.GetFS), run through a quiet goose provider.
-func newSQLiteDB(t *testing.T) *storage.DB {
+// newTestDB opens a throwaway Postgres database with the real embedded migrations
+// applied, through the same storage.NewDB constructor and migration SQL as
+// production. Every test gets an empty schema of its own.
+func newTestDB(t *testing.T) *storage.DB {
 	t.Helper()
 
-	// A temp file, not ":memory:": modernc/sqlite gives each pooled connection
-	// its own in-memory database, so migrations applied on one connection would
-	// be invisible to the next. t.TempDir is removed for us after the test.
-	dsn := filepath.Join(t.TempDir(), "test.db")
-	db := storage.NewDB(dsn, storage.Sqlite)
+	db := storage.NewDB(createTestDatabase(t))
 	t.Cleanup(func() {
 		if err := db.Close(); err != nil {
 			t.Errorf("close test db: %v", err)
 		}
 	})
 
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db.DB.DB, migrations.GetFS(storage.Sqlite))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db.DB.DB, migrations.GetFS())
 	if err != nil {
 		t.Fatalf("create migration provider: %v", err)
 	}
@@ -309,13 +304,9 @@ func newSQLiteDB(t *testing.T) *storage.DB {
 	return db
 }
 
-// table names a table for raw test SQL the way the stores do: schema-qualified on
-// Postgres, the flat name the SQLite migrations use otherwise.
-func table(db *storage.DB, schema, pgTable, sqliteTable string) string {
-	if db.DriverName() == string(storage.Sqlite) {
-		return sqliteTable
-	}
-	return schema + "." + pgTable
+// table names a table for raw test SQL the way the stores do.
+func table(schema, name string) string {
+	return schema + "." + name
 }
 
 // postgresDSNEnv names the environment variable that points the harness at an
@@ -335,8 +326,8 @@ const postgresContainerStartTimeout = 5 * time.Minute
 const postgresContainerStopTimeout = time.Minute
 
 // The Testcontainers Postgres server shared by every test in the binary. It is
-// started on first use, so SQLite-only and end-to-end runs never touch Docker,
-// and a failed start is remembered rather than retried per test.
+// started on first use, so a run that needs no database never touches Docker, and
+// a failed start is remembered rather than retried per test.
 var (
 	postgresOnce      sync.Once
 	postgresContainer *tcpostgres.PostgresContainer
@@ -346,7 +337,7 @@ var (
 
 // postgresServerDSN returns the DSN of the Postgres server the run uses:
 // TA11Y_TEST_POSTGRES_DSN when set, otherwise the shared container. When the
-// container cannot start the test skips, or fails when CI is true so Postgres
+// container cannot start the test skips, or fails when CI is true so database
 // coverage cannot silently disappear from the pipeline.
 func postgresServerDSN(t *testing.T) string {
 	t.Helper()
@@ -355,7 +346,7 @@ func postgresServerDSN(t *testing.T) string {
 	}
 	postgresOnce.Do(startPostgresContainer)
 	if postgresErr != nil {
-		msg := fmt.Sprintf("Postgres SQL is not covered by this run: %v; start Docker or set %s", postgresErr, postgresDSNEnv)
+		msg := fmt.Sprintf("no Postgres server for this test: %v; start Docker or set %s", postgresErr, postgresDSNEnv)
 		if ci, _ := strconv.ParseBool(os.Getenv("CI")); ci {
 			t.Fatal(msg)
 		}
@@ -419,20 +410,15 @@ func terminatePostgresContainer() {
 // postgresDBSeq keeps the throwaway database names apart within one run.
 var postgresDBSeq atomic.Uint64
 
-// newPostgresDB creates a throwaway database on the server dsn points at,
-// applies the real embedded Postgres migrations, and drops it again on cleanup.
-// It is the Postgres half of newSQLiteDB: same storage.NewDB constructor, same
-// embedded migration SQL, so a store sees the dialect it runs against in
-// production rather than a stand-in.
-func newPostgresDB(t *testing.T, dsn string) *storage.DB {
+// createTestDatabase creates an empty throwaway database on the run's Postgres
+// server, drops it again on cleanup, and returns its DSN.
+func createTestDatabase(t *testing.T) string {
 	t.Helper()
 
-	// A database per test, not a shared one: the SQLite half hands every test an
-	// empty schema, and a store test that had to clean up after itself would be
-	// testing something else.
+	serverDSN := postgresServerDSN(t)
 	name := fmt.Sprintf("ta11y_test_%d_%d", os.Getpid(), postgresDBSeq.Add(1))
 
-	admin, err := sqlx.Connect("postgres", dsn)
+	admin, err := sqlx.Connect("postgres", serverDSN)
 	if err != nil {
 		t.Fatalf("connect to test Postgres server: %v", err)
 	}
@@ -443,28 +429,14 @@ func newPostgresDB(t *testing.T, dsn string) *storage.DB {
 	if err := admin.Close(); err != nil {
 		t.Fatalf("close admin connection: %v", err)
 	}
+	t.Cleanup(func() { dropTestDatabase(t, serverDSN, name) })
 
-	u, err := url.Parse(dsn)
+	u, err := url.Parse(serverDSN)
 	if err != nil {
 		t.Fatalf("parse test Postgres DSN: %v", err)
 	}
 	u.Path = "/" + name
-	db := storage.NewDB(u.String(), storage.Postgres)
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Errorf("close test db: %v", err)
-		}
-		dropTestDatabase(t, dsn, name)
-	})
-
-	provider, err := goose.NewProvider(goose.DialectPostgres, db.DB.DB, migrations.GetFS(storage.Postgres))
-	if err != nil {
-		t.Fatalf("create migration provider: %v", err)
-	}
-	if _, err := provider.Up(context.Background()); err != nil {
-		t.Fatalf("run migrations: %v", err)
-	}
-	return db
+	return u.String()
 }
 
 func dropTestDatabase(t *testing.T, dsn, name string) {
@@ -485,17 +457,4 @@ func dropTestDatabase(t *testing.T, dsn, name string) {
 	if _, err := admin.Exec("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)"); err != nil {
 		t.Errorf("drop test database %s: %v", name, err)
 	}
-}
-
-// eachDialect runs fn as a subtest against every database dialect the
-// environment can provide. SQLite always runs (in-process, no infra). Postgres
-// runs against TA11Y_TEST_POSTGRES_DSN or a Testcontainers server, and skips
-// loudly when neither is available, so a run that covered one dialect never
-// reads as if it covered both (see docs/TESTING.md).
-func eachDialect(t *testing.T, fn func(t *testing.T, db *storage.DB)) {
-	t.Helper()
-	t.Run("sqlite", func(t *testing.T) { fn(t, newSQLiteDB(t)) })
-	t.Run("postgres", func(t *testing.T) {
-		fn(t, newPostgresDB(t, postgresServerDSN(t)))
-	})
 }

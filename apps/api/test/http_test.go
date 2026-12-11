@@ -12,7 +12,7 @@ import (
 )
 
 // TestHTTPEndpoints drives the real server binary over HTTP. One server (with
-// its own throwaway SQLite DB) is shared across the subtests; they are ordered
+// its own throwaway Postgres database) is shared across the subtests; they are ordered
 // so they do not collide on the unique account name constraint.
 func TestHTTPEndpoints(t *testing.T) {
 	ts := startServer(t)

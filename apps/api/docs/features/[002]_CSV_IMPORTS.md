@@ -108,8 +108,7 @@ rebuild behavior. The importer is the orchestrator; the feature stays authoritat
 
 ## Data model
 
-The durable record is `import.imports` (physical name `import.imports` on Postgres,
-flattened to `import_imports` on SQLite via `qualifyTable`). Deleting an import cascades
+The durable record is `import.imports`. Deleting an import cascades
 to the cashflow / portfolio transactions it produced.
 
 ```mermaid
@@ -364,7 +363,7 @@ without a subscriber on `import.accepted`, accepted uploads would stay `pending`
 | `transport/http/handlers/importer/{cashflow,portfolio,eod}.go` | Multipart upload endpoints, request DTOs, error → status mapping |
 | `transport/messaging/handlers/importer/accepted.go` | Bus subscriber that runs `Process` on `import.accepted` |
 | `internal/storage/sqlx_importer_store.go` | SQL persistence (`Create` / `FetchByID` / `UpdateState`) |
-| `migrations/{postgres,sqlite}/*_init.sql` | `import.imports` table, FKs, and queue index |
+| `migrations/postgres/*_init.sql` | `import.imports` table, FKs, and queue index |
 
 ## Out of scope / not implemented
 

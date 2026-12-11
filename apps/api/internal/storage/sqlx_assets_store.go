@@ -61,12 +61,12 @@ const assetMutationSelectColumnsM = `
 func NewSQLXAssetsStore(db *DB) *SQLXAssetsStore {
 	return &SQLXAssetsStore{
 		db:             db,
-		accountsTable:  qualifyTableAs(db, SchemaAssets, TableAccounts, "assets_accounts"),
-		classesTable:   qualifyTableAs(db, SchemaAssets, TableAssetClasses, "asset_classes"),
-		itemsTable:     qualifyTableAs(db, SchemaAssets, TableAssetItems, "asset_items"),
-		mutationsTable: qualifyTableAs(db, SchemaAssets, TableAssetMutations, "asset_mutations"),
-		snapshotsTable: qualifyTableAs(db, SchemaAssets, TableAssetSnapshot, "asset_snapshots"),
-		purchasesTable: qualifyTableAs(db, SchemaAssets, TableAssetPurchases, "asset_purchases"),
+		accountsTable:  qualifyTable(SchemaAssets, TableAccounts),
+		classesTable:   qualifyTable(SchemaAssets, TableAssetClasses),
+		itemsTable:     qualifyTable(SchemaAssets, TableAssetItems),
+		mutationsTable: qualifyTable(SchemaAssets, TableAssetMutations),
+		snapshotsTable: qualifyTable(SchemaAssets, TableAssetSnapshot),
+		purchasesTable: qualifyTable(SchemaAssets, TableAssetPurchases),
 	}
 }
 
@@ -139,13 +139,9 @@ func (s *SQLXAssetsStore) UpdateClass(ctx context.Context, class *assets.Class) 
 // around, and two of those deadlock. One row per class leaves a single thing to take,
 // and an order of one cannot be reversed.
 //
-// SQLite has no FOR UPDATE and needs none: _txlock=immediate serialises writers
-// already. A class that is gone is left to the statements that follow, which report
+// A class that is gone is left to the statements that follow, which report
 // what they reported before.
 func (s *SQLXAssetsStore) LockClass(ctx context.Context, classID uuid.UUID) error {
-	if s.db.DriverName() == string(Sqlite) {
-		return nil
-	}
 	query := s.db.Rebind(fmt.Sprintf(`SELECT id FROM %s WHERE id = ? FOR UPDATE`, s.classesTable))
 	var id uuid.UUID
 	if err := s.db.GetExecutor(ctx).QueryRowxContext(ctx, query, classID).Scan(&id); err != nil {
@@ -158,11 +154,10 @@ func (s *SQLXAssetsStore) LockClass(ctx context.Context, classID uuid.UUID) erro
 }
 
 // DeleteClass removes a class with its items, worth changes and purchases. Like
-// DeleteAsset the children are deleted explicitly, because SQLite runs without
-// foreign-key enforcement and would otherwise leave them behind: the snapshot
-// builder reads mutations per account, so an orphan keeps counting towards net
-// worth with no way back to it. Children before items, the order every writer of a
-// class keeps; the caller holds the class lock.
+// DeleteAsset the children are deleted explicitly rather than left to the foreign-key
+// cascades, children before items: the order every writer of a class keeps. An
+// orphan would keep counting towards net worth, because the snapshot builder reads
+// mutations per account. The caller holds the class lock.
 func (s *SQLXAssetsStore) DeleteClass(ctx context.Context, classID uuid.UUID) error {
 	purchases := s.db.Rebind(fmt.Sprintf(
 		`DELETE FROM %s WHERE item_id IN (SELECT id FROM %s WHERE class_id = ?)`,
@@ -399,9 +394,8 @@ func (s *SQLXAssetsStore) UpdateAsset(ctx context.Context, asset *assets.Asset) 
 }
 
 // DeleteAsset removes an item with its mutations and purchases. The children are
-// deleted explicitly because SQLite runs without foreign-key enforcement, and before
-// the item itself: that is the order the replay and the holdings rebuild write in
-// too. The caller holds the class lock; see LockClass.
+// deleted explicitly, before the item itself: that is the order the replay and the
+// holdings rebuild write in too. The caller holds the class lock; see LockClass.
 func (s *SQLXAssetsStore) DeleteAsset(ctx context.Context, assetID uuid.UUID) error {
 	for _, table := range []string{s.mutationsTable, s.purchasesTable} {
 		query := s.db.Rebind(fmt.Sprintf(`DELETE FROM %s WHERE item_id = ?`, table))
