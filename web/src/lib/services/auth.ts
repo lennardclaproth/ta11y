@@ -1,6 +1,7 @@
 import { apiGet, apiPostEmpty, ApiError } from '$lib/api/client';
 import { apiBaseUrl, DEMO_ACCOUNT_ID, useMocks } from '$lib/api/config';
 import { delay } from './_mock';
+import { legalPages } from '$lib/legal/operator';
 
 /** The signed-in account, as `GET /auth/me` returns it. */
 export interface Session {
@@ -128,6 +129,16 @@ export function returnPath(raw: string | null): string | null {
 	if (url.origin !== window.location.origin || url.pathname.startsWith('//')) return null;
 	if (url.pathname === '/login') return null;
 	return url.pathname + url.search + url.hash;
+}
+
+/**
+ * Pages anyone may read without a session: the landing page and the legal pages. They render
+ * at once whatever the session, and a 401 on them never sends the visitor to sign in.
+ */
+export const publicPaths: readonly string[] = ['/', ...legalPages.map((p) => p.href)];
+
+export function isPublicPath(pathname: string): boolean {
+	return publicPaths.includes(pathname);
 }
 
 /** The sign-in page, carrying the current page to come back to after signing in. */

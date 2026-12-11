@@ -261,3 +261,43 @@ func TestHub_RejectsAnUnauthenticatedConnection(t *testing.T) {
 		t.Fatalf("status = %v, want 401", resp)
 	}
 }
+
+func TestHub_CloseAccountClosesOnlyThatAccountsClients(t *testing.T) {
+	t.Parallel()
+
+	hub := NewHub(noopLogger{}, WithWriteWait(100*time.Millisecond))
+	t.Cleanup(func() { _ = hub.Close() })
+
+	deleted, other := uuid.New(), uuid.New()
+	gone := mustDialWS(t, hub, deleted)
+	defer func() { _ = gone.Close() }()
+	kept := mustDialWS(t, hub, other)
+	defer func() { _ = kept.Close() }()
+
+	deadline := time.Now().Add(time.Second)
+	for len(hub.snapshot(deleted)) == 0 || len(hub.snapshot(other)) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("clients never registered")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	if n := hub.CloseAccount(deleted); n != 1 {
+		t.Fatalf("closed %d clients, want 1", n)
+	}
+
+	if err := gone.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatalf("set read deadline: %v", err)
+	}
+	for {
+		if _, _, err := gone.ReadMessage(); err != nil {
+			if !websocket.IsCloseError(err, websocket.ClosePolicyViolation) {
+				t.Fatalf("deleted account's client: got %v, want close %d", err, websocket.ClosePolicyViolation)
+			}
+			break
+		}
+	}
+	if len(hub.snapshot(other)) != 1 {
+		t.Fatal("the other account's client was closed too")
+	}
+}

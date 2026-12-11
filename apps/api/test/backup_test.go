@@ -21,6 +21,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/portfolio"
 	"github.com/lennardclaproth/ta11y/internal/storage"
 	"github.com/lennardclaproth/ta11y/internal/vendor"
+	"github.com/lennardclaproth/ta11y/internal/wealthgoal"
 )
 
 // seedLedgerAccount creates an account with the cashflow, portfolio and assets
@@ -174,8 +175,28 @@ func seedBackupFixture(t *testing.T, db *storage.DB) backupFixture {
 		t.Fatalf("create purchase: %v", err)
 	}
 
+	goals := storage.NewSQLXWealthGoalStore(db)
+	for _, g := range []struct {
+		share int
+		month time.Time
+	}{{20, goalMonthEarly}, {30, goalMonthLate}} {
+		goal, err := wealthgoal.NewGoal(accID, g.share, g.month)
+		if err != nil {
+			t.Fatalf("build wealth goal: %v", err)
+		}
+		if err := goals.SaveGoal(ctx, goal); err != nil {
+			t.Fatalf("save wealth goal: %v", err)
+		}
+	}
+
 	return backupFixture{accID: accID, rent: rent, coffee: coffee, listing: listing.ID, portfolioDate: day}
 }
+
+// The months of the fixture's two wealth goals.
+var (
+	goalMonthEarly = time.Date(2025, time.January, 1, 0, 0, 0, 0, time.UTC)
+	goalMonthLate  = time.Date(2025, time.June, 1, 0, 0, 0, 0, time.UTC)
+)
 
 // roundTrip writes a file to JSON and reads it back, as a download and upload would.
 func roundTrip[T any](t *testing.T, file *T) *T {
@@ -209,6 +230,15 @@ func TestCashflowBackupRestoresIntoAnotherAccount(t *testing.T) {
 	}
 	file := roundTrip(t, exported)
 	target := seedLedgerAccount(t, db, "target@example.com")
+	// The target already set a goal for the later month; it keeps that one.
+	own, err := wealthgoal.NewGoal(target, 50, goalMonthLate)
+	if err != nil {
+		t.Fatalf("build target goal: %v", err)
+	}
+	goalStore := storage.NewSQLXWealthGoalStore(db)
+	if err := goalStore.SaveGoal(ctx, own); err != nil {
+		t.Fatalf("save target goal: %v", err)
+	}
 
 	dry, err := commands.ImportCashflow(ctx, target, file, true)
 	if err != nil {
@@ -228,6 +258,7 @@ func TestCashflowBackupRestoresIntoAnotherAccount(t *testing.T) {
 	want := backup.CashflowResult{
 		Imports: backup.Count{New: 1}, Transactions: backup.Count{New: 3}, IgnoreRules: backup.Count{New: 1},
 		RecurringItems: backup.Count{New: 1}, RecurringLinks: backup.Count{New: 1}, Dismissals: backup.Count{New: 1},
+		WealthGoals: backup.Count{New: 1, Existing: 1},
 	}
 	if !reflect.DeepEqual(*result, want) {
 		t.Fatalf("import counts:\n got %+v\nwant %+v", *result, want)
@@ -262,11 +293,21 @@ func TestCashflowBackupRestoresIntoAnotherAccount(t *testing.T) {
 		t.Fatalf("restored links: %v, %v", links, err)
 	}
 
+	restoredGoals, err := goalStore.ListGoals(ctx, target)
+	if err != nil {
+		t.Fatalf("read restored goals: %v", err)
+	}
+	if len(restoredGoals) != 2 ||
+		!restoredGoals[0].EffectiveFrom.Equal(goalMonthEarly) || restoredGoals[0].SharePercent != 20 ||
+		!restoredGoals[1].EffectiveFrom.Equal(goalMonthLate) || restoredGoals[1].SharePercent != 50 {
+		t.Fatalf("restored goals: %+v, %+v", restoredGoals[0], restoredGoals[len(restoredGoals)-1])
+	}
+
 	again, err := commands.ImportCashflow(ctx, target, file, false)
 	if err != nil {
 		t.Fatalf("second import: %v", err)
 	}
-	if again.Transactions.New != 0 || again.IgnoreRules.New != 0 || again.RecurringLinks.New != 0 || again.Imports.New != 0 {
+	if again.Transactions.New != 0 || again.IgnoreRules.New != 0 || again.RecurringLinks.New != 0 || again.Imports.New != 0 || again.WealthGoals.New != 0 {
 		t.Fatalf("second import added records: %+v", again)
 	}
 }

@@ -63,6 +63,34 @@ func (s *SQLXAccountStore) SetEmail(ctx context.Context, id uuid.UUID, email str
 	return nil
 }
 
+// Delete erases the account row, which cascades to its sessions, identities, OAuth
+// grants and tokens, the cashflow, portfolio and assets projections with everything under
+// them, and the wealth goal. Two tables only lose their account link on delete — import
+// records and portfolio transactions (an imported trade goes with its import, a manual one
+// would stay) — so both are removed first, in the same transaction.
+func (s *SQLXAccountStore) Delete(ctx context.Context, id uuid.UUID) error {
+	return s.db.WithTx(ctx, func(ctx context.Context) error {
+		exec := s.db.GetExecutor(ctx)
+		for _, tbl := range []string{
+			qualifyTable(SchemaPortfolio, TableTransactions),
+			qualifyTable(SchemaImports, TableImports),
+		} {
+			query := s.db.Rebind(fmt.Sprintf(`DELETE FROM %s WHERE account_id = ?`, tbl))
+			if _, err := exec.ExecContext(ctx, query, id); err != nil {
+				return fmt.Errorf("delete from %s: %w", tbl, err)
+			}
+		}
+		res, err := exec.ExecContext(ctx, s.db.Rebind(fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, s.tableName)), id)
+		if err != nil {
+			return fmt.Errorf("delete account: %w", err)
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return account.ErrAccountNotFound
+		}
+		return nil
+	})
+}
+
 // GetByID returns one account by ID, or account.ErrAccountNotFound when absent.
 func (s *SQLXAccountStore) GetByID(ctx context.Context, id uuid.UUID) (*account.Account, error) {
 	var acc account.Account

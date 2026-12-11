@@ -95,7 +95,7 @@ func Callback(
 				redirectFailure(w, r, frontendURL, "email_unverified")
 			case errors.Is(err, auth.ErrEmailNotAllowed):
 				log.Warn(r.Context(), "callback: sign-in refused for an address outside the allowlist",
-					"provider", slug, "email", claims.Email)
+					"provider", slug)
 				redirectFailure(w, r, frontendURL, "not_allowed")
 			default:
 				log.Error(r.Context(), "callback: failed to authenticate", err, "provider", slug)

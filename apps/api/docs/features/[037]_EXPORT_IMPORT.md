@@ -13,7 +13,7 @@ Vendors are named by name, listings by `{symbol, source}`.
 
 | Kind | Holds | Left out (rebuilt) |
 | --- | --- | --- |
-| `cashflow` | transactions (tag and who set it [039], note, ignored state, the rule that ignored them), their imports, ignore rules, recurring items with their links, refused suggestions | — |
+| `cashflow` | transactions (tag and who set it [039], note, ignored state, the rule that ignored them), their imports, ignore rules, recurring items with their links, refused suggestions, the monthly wealth goals [038] (absent from older files) | — |
 | `portfolio` | transactions and their imports | positions, snapshots |
 | `assets` | hand-kept classes, items (with listing), worth changes of unlisted items, purchases | the portfolio class, mutations of daily-priced items, snapshots |
 | `eods` | every listing — with or without prices — with its name and instrument data (type, ticker, ISIN, description, exchange, region, currency, active), and every day's prices with its split factor | provider rows, API keys, the cached provider catalogue |
@@ -36,6 +36,8 @@ What counts as already here:
 - **Imports** are recreated only for files that bring at least one new row, as completed or failed.
 - **Ignore rules** by what they match (field, text, direction, bank), not by name.
 - **Recurring items** by name; links and refused suggestions skip what exists.
+- **Wealth goals** by month: a month the account already has a goal for keeps it, since its
+  standing was scored by that goal.
 - **Asset classes** by name, **items** by class and name. An item the account already holds keeps
   its own history: worth changes carry running totals that two histories would corrupt.
 - **Listings** by symbol and source. One that exists keeps its own data; a missing one is

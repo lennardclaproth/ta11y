@@ -11,6 +11,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/importer"
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
 	"github.com/lennardclaproth/ta11y/internal/portfolio"
+	"github.com/lennardclaproth/ta11y/internal/wealthgoal"
 )
 
 // ImportRecord is an import with the name of the vendor it ran for.
@@ -41,6 +42,8 @@ type AccountReader interface {
 	RecurringItems(ctx context.Context, accID uuid.UUID) ([]*cashflow.RecurringItem, error)
 	RecurringLinks(ctx context.Context, accID uuid.UUID) ([]LinkRecord, error)
 	RecurringDismissals(ctx context.Context, accID uuid.UUID) ([]cashflow.DismissedSuggestion, error)
+	// WealthGoals returns every goal the account set, oldest first.
+	WealthGoals(ctx context.Context, accID uuid.UUID) ([]*wealthgoal.Goal, error)
 	PortfolioTransactions(ctx context.Context, accID uuid.UUID) ([]*portfolio.Transaction, error)
 	// ManualAssetClasses leaves out the class the portfolio sync owns.
 	ManualAssetClasses(ctx context.Context, accID uuid.UUID) ([]*assets.Class, error)
@@ -97,6 +100,10 @@ func (q *Queries) ExportCashflow(ctx context.Context, accID uuid.UUID) (*Cashflo
 	if err != nil {
 		return nil, fmt.Errorf("backup export: recurring dismissals: %w", err)
 	}
+	goals, err := r.WealthGoals(ctx, accID)
+	if err != nil {
+		return nil, fmt.Errorf("backup export: wealth goals: %w", err)
+	}
 	return &CashflowFile{
 		Header:          newHeader(KindCashflow, q.now()),
 		SourceAccountID: accID,
@@ -105,6 +112,7 @@ func (q *Queries) ExportCashflow(ctx context.Context, accID uuid.UUID) (*Cashflo
 		IgnoreRules:     exportIgnoreRules(rules),
 		RecurringItems:  exportRecurringItems(items, links),
 		Dismissals:      exportDismissals(dismissals),
+		WealthGoals:     exportWealthGoals(goals),
 	}, nil
 }
 
@@ -248,6 +256,14 @@ func exportRecurringItems(items []*cashflow.RecurringItem, links []LinkRecord) [
 			Name: i.Name, Direction: i.Direction, Rhythm: i.Rhythm, MatchKey: i.MatchKey,
 			EndedFrom: dayPtr(i.EndedFrom), CreatedAt: i.CreatedAt, Transactions: refs,
 		})
+	}
+	return out
+}
+
+func exportWealthGoals(goals []*wealthgoal.Goal) []WealthGoal {
+	out := make([]WealthGoal, 0, len(goals))
+	for _, g := range goals {
+		out = append(out, WealthGoal{EffectiveFrom: g.EffectiveFrom, SharePercent: g.SharePercent})
 	}
 	return out
 }

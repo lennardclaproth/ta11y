@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 
+	"github.com/lennardclaproth/ta11y/internal/account"
 	"github.com/lennardclaproth/ta11y/internal/assets"
 	"github.com/lennardclaproth/ta11y/internal/eventbus"
 	"github.com/lennardclaproth/ta11y/internal/importer"
@@ -17,6 +18,25 @@ const (
 	// EventAssetsRebuilt notifies clients that assets snapshots were rebuilt.
 	EventAssetsRebuilt = "assets.rebuilt"
 )
+
+// AccountDeletedHandler closes the websocket connections of an erased account.
+type AccountDeletedHandler struct {
+	hub *Hub
+}
+
+// NewAccountDeletedHandler creates an AccountDeletedHandler.
+func NewAccountDeletedHandler(hub *Hub) *AccountDeletedHandler {
+	return &AccountDeletedHandler{hub: hub}
+}
+
+// Handle closes every websocket client of the deleted account.
+func (h *AccountDeletedHandler) Handle(_ context.Context, evt account.Deleted, _ eventbus.Metadata) error {
+	if h.hub == nil {
+		return nil
+	}
+	h.hub.CloseAccount(evt.AccID)
+	return nil
+}
 
 // ImportCompletedHandler forwards import completion events to websocket clients.
 type ImportCompletedHandler struct {

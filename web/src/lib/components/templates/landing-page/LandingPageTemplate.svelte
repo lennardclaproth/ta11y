@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LandingChapter from '$lib/components/organisms/landing-chapter/LandingChapter.svelte';
+	import LegalLinks from '$lib/components/molecules/legal-links/LegalLinks.svelte';
 	import type {
 		LandingNote,
 		LandingScreenshot
@@ -352,9 +353,10 @@
 
 	<footer class="mx-auto max-w-7xl px-4 pb-8 lg:px-8">
 		<div
-			class="flex flex-wrap justify-between gap-3 border-t border-slate-400 pt-4.5 text-[0.8125rem] text-slate-600"
+			class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-400 pt-4.5 text-[0.8125rem] text-slate-600"
 		>
 			<span class="font-heading text-[1.375rem] text-slate-900">ta11y</span>
+			<LegalLinks />
 			<span>Screenshots show demo data.</span>
 		</div>
 	</footer>
