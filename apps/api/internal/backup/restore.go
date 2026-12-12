@@ -13,6 +13,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/cashflow"
 	"github.com/lennardclaproth/ta11y/internal/importer"
 	"github.com/lennardclaproth/ta11y/internal/portfolio"
+	"github.com/lennardclaproth/ta11y/internal/wealthgoal"
 )
 
 // Each restore merges one file inside one transaction. It first works out what is new —
@@ -248,7 +249,13 @@ func (r *cashflowRestore) writeTransactions(ctx context.Context, importIDs, rule
 			ID: p.id, AccountID: r.accID, Description: t.Description, Note: t.Note, Source: t.Source,
 			AmountCents: t.AmountCents, Direction: t.Direction, Date: t.Date.Time, Checksum: p.checksum,
 			CreatedAt: t.CreatedAt, UpdatedAt: r.now, Tag: t.Tag, RowNumber: t.RowNumber, Ignored: t.Ignored,
-			AccountType: t.AccountType, IgnoreOverridden: t.IgnoreOverridden,
+			AccountType: t.AccountType, IgnoreOverridden: t.IgnoreOverridden, TagSource: cashflow.TagSourceUser,
+		}
+		// A connector's tag keeps naming the app; the client id is not carried, because
+		// the client does not exist on another instance.
+		if t.TagSource == cashflow.TagSourceConnector && t.Tag != "" {
+			tx.TagSource = cashflow.TagSourceConnector
+			tx.TagSourceClientName = t.TagSourceClient
 		}
 		if t.ImportRef != nil {
 			id := importIDs[*t.ImportRef]
@@ -313,6 +320,26 @@ func (r *cashflowRestore) writeRecurring(ctx context.Context) error {
 		return fmt.Errorf("backup import: recurring dismissals: %w", err)
 	}
 	r.result.Dismissals = Count{New: dismissed, Existing: len(dismissals) - dismissed}
+	return r.writeWealthGoals(ctx)
+}
+
+// writeWealthGoals adds the months the account has no goal for; a month it has keeps the
+// goal it was scored by.
+func (r *cashflowRestore) writeWealthGoals(ctx context.Context) error {
+	goals := make([]*wealthgoal.Goal, 0, len(r.file.WealthGoals))
+	for _, g := range r.file.WealthGoals {
+		goal, err := wealthgoal.NewGoal(r.accID, g.SharePercent, g.month())
+		if err != nil {
+			return fmt.Errorf("backup import: wealth goal: %w", err)
+		}
+		goal.CreatedAt, goal.UpdatedAt = r.now, r.now
+		goals = append(goals, goal)
+	}
+	added, err := r.store.InsertWealthGoals(ctx, goals)
+	if err != nil {
+		return fmt.Errorf("backup import: wealth goals: %w", err)
+	}
+	r.result.WealthGoals = Count{New: added, Existing: len(goals) - added}
 	return nil
 }
 

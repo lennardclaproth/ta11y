@@ -13,6 +13,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/importer"
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
 	"github.com/lennardclaproth/ta11y/internal/portfolio"
+	"github.com/lennardclaproth/ta11y/internal/wealthgoal"
 )
 
 // Count is how many records of one kind a file held that were new to the target, and
@@ -39,6 +40,7 @@ type CashflowResult struct {
 	RecurringItems Count
 	RecurringLinks Count
 	Dismissals     Count
+	WealthGoals    Count
 	Missing        Missing
 }
 
@@ -104,6 +106,9 @@ type AccountWriter interface {
 	InsertRecurringLinks(ctx context.Context, links []LinkRecord) (int, error)
 	// InsertDismissals skips a dismissal the account has and returns how many it added.
 	InsertDismissals(ctx context.Context, accID uuid.UUID, dismissals []cashflow.DismissedSuggestion) (int, error)
+	// InsertWealthGoals skips a month the account has a goal for and returns how many
+	// goals it added.
+	InsertWealthGoals(ctx context.Context, goals []*wealthgoal.Goal) (int, error)
 	InsertPortfolioTransactions(ctx context.Context, txs []*portfolio.Transaction) error
 	InsertAssetClasses(ctx context.Context, classes []*assets.Class) error
 	InsertAssetItems(ctx context.Context, items []*assets.Asset) error

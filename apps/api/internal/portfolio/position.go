@@ -35,11 +35,11 @@ func (a *PositionAcc) ApplyTx(tx Transaction) error {
 	case TxSplit:
 		a.applySplit(tx.Quantity)
 	case TxDividend:
-		a.Income += money.Price(tx.AmountCents)
+		a.Income += tx.AmountCents
 	case TxFee:
-		a.Fees += money.Price(tx.AmountCents)
+		a.Fees += tx.AmountCents
 	case TxTax:
-		a.Taxes += money.Price(tx.AmountCents)
+		a.Taxes += tx.AmountCents
 	default:
 		// ignore unknown types (or panic/error based on strictness)
 	}
@@ -236,19 +236,46 @@ type PositionSnapshot struct {
 	UpdatedAt time.Time `db:"updated_at"`
 }
 
+// PositionWithLatestSnapshot is a position with the figures of its latest snapshot and
+// the listing it is linked to. A position without a listing has no snapshots, so its
+// snapshot and listing fields are nil.
 type PositionWithLatestSnapshot struct {
 	ID               uuid.UUID   `db:"id"`
 	Symbol           *string     `db:"symbol"`
+	ISIN             *string     `db:"isin"`
 	Name             *string     `db:"name"`
+	ListingID        *uuid.UUID  `db:"listing_id"`
 	Quantity         float64     `db:"quantity"`
 	CostBasis        money.Price `db:"cost_basis"`
 	RealizedPnL      money.Price `db:"realized_pnl"`
+	Income           money.Price `db:"income"`
+	Fees             money.Price `db:"fees"`
+	Taxes            money.Price `db:"taxes"`
 	MarketValue      *int64      `db:"market_value"`
 	UnrealizedPnLPct *float64    `db:"unrealized_pnl_pct"`
+	TotalPnL         *int64      `db:"total_pnl"`
+	TotalPnLPct      *float64    `db:"total_pnl_pct"`
 	LastSnapshotAt   *time.Time  `db:"last_snapshot_at"`
 	OpenDate         time.Time   `db:"open_date"`
 	CloseDate        *time.Time  `db:"close_date"`
 	IsClosed         bool        `db:"is_closed"`
+
+	ListingISIN *string         `db:"listing_isin"`
+	ListingType *string         `db:"listing_type"`
+	Exchange    *string         `db:"listing_exchange"`
+	Currency    *money.Currency `db:"listing_currency"`
+}
+
+// Unlinked reports whether no listing matches the position, so it has no price and
+// counts only with its cost basis.
+func (p *PositionWithLatestSnapshot) Unlinked() bool {
+	return p.ListingID == nil
+}
+
+// Unpriced reports whether a linked position has no snapshot yet: it was opened today, or
+// its listing has no symbol. Like an unlinked one it counts only with its cost basis.
+func (p *PositionWithLatestSnapshot) Unpriced() bool {
+	return !p.Unlinked() && p.MarketValue == nil
 }
 
 func NewPositionSnapshot(

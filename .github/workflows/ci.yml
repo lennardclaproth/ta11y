@@ -26,6 +26,26 @@ jobs:
       # No build tag: integration tests are excluded, so this needs no services.
       - run: go test -race ./...
 
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      # Built with `go install` rather than downloaded, for the same reason as the
+      # Makefile: the linter must be built by the Go version that parses the code.
+      # The version comes from the Makefile so local and CI runs cannot drift.
+      - name: Install golangci-lint
+        run: |
+          version="$(sed -n 's/^GOLANGCI_VERSION := //p' ../../Makefile)"
+          test -n "$version"
+          go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${version}"
+      # Uses apps/api/.golangci.yml, formatters included.
+      - run: golangci-lint run ./...
+
   integration:
     name: Integration tests
     runs-on: ubuntu-latest
@@ -35,7 +55,7 @@ jobs:
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
-      # SQLite is pure Go (modernc), so no database service is required today.
-      # When Postgres coverage is added, provision it here (service container or
-      # testcontainers) and the same command picks it up.
+      # The harness starts Postgres via Testcontainers on the runner's Docker;
+      # with CI=true (set by Actions) a missing Docker fails the run instead of
+      # skipping the database tests.
       - run: go test -race -tags=integration ./...

@@ -8,3 +8,4 @@ export * from './assets';
 export * from './marketdata';
 export * from './wealthgoal';
 export * from './backup';
+export * from './connector';

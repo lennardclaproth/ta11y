@@ -16,7 +16,7 @@ export const datasetOptions: DatasetOption[] = [
 	{
 		value: 'cashflow',
 		title: 'Cashflow',
-		holds: 'Transactions with their tags and ignored state, ignore rules and recurring items.'
+		holds: 'Transactions with their tags and ignored state, ignore rules, recurring items and your monthly goal.'
 	},
 	{
 		value: 'portfolio',
@@ -72,7 +72,8 @@ export function countLines(dataset: BackupDataset, result: BackupResult): CountL
 			['ignore_rules', 'Ignore rules'],
 			['recurring_items', 'Recurring items'],
 			['recurring_links', 'Linked to a recurring item'],
-			['recurring_dismissals', 'Dismissed suggestions']
+			['recurring_dismissals', 'Dismissed suggestions'],
+			['wealth_goals', 'Monthly goals']
 		],
 		portfolio: [
 			['transactions', 'Transactions'],

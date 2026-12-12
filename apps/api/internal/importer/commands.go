@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"time"
 
 	"github.com/google/uuid"
@@ -308,6 +309,21 @@ func (c *Commands) accept(ctx context.Context, file io.Reader, importType Import
 	}
 	c.publishAccepted(ctx, imp)
 	return imp.ID, nil
+}
+
+// DiscardUploads removes stored uploads whose import records are gone, as when their
+// account was erased. A file already removed is not an error.
+func (c *Commands) DiscardUploads(paths []string) error {
+	if c.remover == nil {
+		return nil
+	}
+	var errs []error
+	for _, path := range paths {
+		if err := c.remover.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("remove upload: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // cleanup drops the stored upload. It runs both when a record could not be created

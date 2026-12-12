@@ -185,8 +185,8 @@ func (c *Commands) findOrProvisionAccount(ctx context.Context, email string) (uu
 		return uuid.Nil, fmt.Errorf("authenticate: look up account by email: %w", err)
 	}
 
-	// The account's display name starts as the email: accounts.name is UNIQUE in both
-	// dialects, and the email already is, so the two constraints coincide.
+	// The account's display name starts as the email: accounts.name is UNIQUE, and
+	// the email already is, so the two constraints coincide.
 	id, err := c.provision.Create(ctx, nil, nil, email, account.WithEmail(email))
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("authenticate: provision account: %w", err)

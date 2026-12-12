@@ -1,6 +1,7 @@
 package wealthgoal
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -174,7 +175,7 @@ func TestStreaksCountFinishedMonthsOnly(t *testing.T) {
 
 func TestNewGoalRefusesAShareOutsideZeroToHundred(t *testing.T) {
 	for _, share := range []int{-1, 101} {
-		if _, err := NewGoal(uuid.New(), share, time.Now()); err != ErrInvalidSharePercent {
+		if _, err := NewGoal(uuid.New(), share, time.Now()); !errors.Is(err, ErrInvalidSharePercent) {
 			t.Errorf("NewGoal(%d) error = %v, want %v", share, err, ErrInvalidSharePercent)
 		}
 	}

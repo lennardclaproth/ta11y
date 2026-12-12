@@ -125,8 +125,8 @@ notification, in or outside the app.
 | Domain: rhythm, item, match key, tolerance | `internal/cashflow/recurring.go` |
 | Writes: create, update, link, unlink, end, confirm, dismiss, link-after-import | `internal/cashflow/recurring_commands.go` |
 | Reads: overview, item detail, suggestions, totals and trend | `internal/cashflow/recurring_queries.go` |
-| Persistence (both dialects) | `internal/storage/sqlx_recurring_store.go` |
-| Schema | `migrations/{postgres,sqlite}/20261010120000_cashflow_recurring.sql` |
+| Persistence | `internal/storage/sqlx_recurring_store.go` |
+| Schema | `migrations/postgres/20261010120000_cashflow_recurring.sql` |
 | HTTP reads / writes | `transport/http/handlers/cashflow/recurring_get.go` · `recurring_write.go` |
 | Import reaction | `transport/messaging/handlers/cashflow/import_completed.go` |
 | Web page and components | `web/src/routes/recurring/+page.svelte` · `web/src/lib/components/organisms/recurring-*` |

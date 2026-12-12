@@ -76,8 +76,9 @@ development, and refuses an empty allowlist and a `*` CORS origin there too; an 
 `server.environment` counts as production.
 
 ### Account management
-Users create and list accounts. An account is the shared scope that imports, cashflow,
-portfolio, and assets all hang off of.
+Administrators create, list and delete accounts. An account is the shared scope that imports,
+cashflow, portfolio, and assets all hang off of. Deleting one erases everything held for it,
+import records included; it is how an erasure request is carried out.
 
 → Details: [Account management](%5B003%5D_ACCOUNT_MANAGEMENT.md)
 
@@ -102,7 +103,9 @@ per destination what was new, what was already imported and what failed, plus th
 products it brought in that no listing matches yet. On Cashflow, **Import CSV** opens a
 bank statement panel instead (ING, N26), which fills Cashflow only, says when a file is
 not that bank's export, and counts rows it could not read as failed; a DEGIRO statement
-is handed over from there to the brokerage panel.
+is handed over from there to the brokerage panel. An ING account takes both ING exports,
+the bank statement and the credit card statement; card rows are stored without the card
+number.
 
 Repeating the import is safe. Consecutive exports overlap, so a row is recognised by
 what it is — date, product, amount and quantity — and no
@@ -162,6 +165,30 @@ the run of met months under it), and the month rows.
 
 → Details: [Monthly wealth goal](%5B038%5D_WEALTH_GOAL.md)
 
+### MCP connector [039]
+An AI app such as Claude connects to ta11y as a remote MCP server at `/mcp` (`/api/mcp` when the
+web app is served too) and works on the signed-in person's cashflow: it searches transactions
+(untagged ones included), reads the tag vocabulary, tag and monthly totals and ignore rules, and —
+with write access — tags transactions by id or by filter, ignores them, sets their goal purpose
+and creates and applies ignore rules. It also reads the investment portfolio: an overview over a
+period (value, paid in, cost basis, P&L, dividends, costs, time-weighted return), the positions
+with their listing, one position's return over a period, the daily development, and the portfolio
+transactions. Positions without a price (no listing, or no daily figures yet) show their cost basis and
+no value. The account always comes from
+the token; the portfolio is read-only, no import or admin is reachable, and nothing is deleted.
+
+ta11y is its own OAuth 2.1 authorization server: the app discovers it, registers itself, and
+sends the person to sign in (with the usual identity provider) and to a consent page in the web
+app that names the app, where it sends its results, and what it may do (read, or read and
+change). Tokens are short-lived, stored hashed and revocable, and the sign-in allowlist is
+checked again on every MCP request. **Connected apps** in the account menu lists every app with
+access and disconnects one at once.
+
+Every tag remembers who set it: the person, or a connected app (and which). The ledger shows it
+in a **Tagged by** column with a filter; tagging by hand makes the person the source again.
+
+→ Details: [MCP connector](%5B039%5D_MCP_CONNECTOR.md)
+
 ### Recurring items [033]
 Users see their subscriptions, fixed costs and recurring income in one place: to or from
 whom, how often (monthly, quarterly or yearly), how the amount moved over time, and when the
@@ -197,7 +224,9 @@ Because a backdated or moved trade lands elsewhere in the stream a rebuild reads
 write asks for one itself. It answers without waiting: the rebuild runs in the background,
 one per account at a time with later requests folded into a single follow-up, and the page
 refreshes on the `portfolio.rebuilt` event. A rebuild runs as one database transaction, so
-the previous result stays visible until the new one is complete.
+the previous result stays visible until the new one is complete. Prices of the traded
+listings are refreshed just before that transaction opens; a refresh that fails is logged
+and the rebuild prices from what is already stored.
 
 Rebuilds account for share splits. A split changes the share count without changing the
 money invested, so it is replayed as an event in the same chronological stream as the
@@ -337,7 +366,9 @@ counted server-side but never surfaced.
 ### Provider support
 The API supports both API-based market-data providers (MarketStack, Alpha Vantage) and a
 manual provider; the configured provider mode controls listing synchronization and whether
-manual EOD uploads are allowed.
+manual EOD uploads are allowed. A sync that fails (a rejected key, a rate limit, a price
+that could not be stored) keeps the listing's accumulated range and is retried after an
+hour's cooldown; a sync lock left behind by a sync that died is taken over after 10 minutes.
 
 ### Provider credentials
 **Credentials** (admin) lists each provider key with its base URL and request quota, and lets
@@ -377,7 +408,7 @@ sensitive-data redaction, wired through Elastic APM across HTTP and SQL.
 → Details: [Platform operations](%5B018%5D_PLATFORM_OPERATIONS.md)
 
 ### Database bootstrap & migrations
-The service runs goose migrations (mirrored for Postgres and SQLite) and seeds baseline
+The service runs goose migrations (Postgres) and seeds baseline
 records on startup before serving traffic. Configuration is `config.yaml` (or the file named by
 `CONFIG_PATH`) with environment overrides for every deployment-specific value, including
 `PORT`, so one image serves local and hosted deployments.
@@ -403,7 +434,7 @@ the image and rolls it out.
 ### Export and import [037]
 The work put into a ledger survives a broken database or a move to another instance. From the
 account menu, **Export and import data** exports one dataset at a time to its own JSON file —
-cashflow (with tags, ignored state, ignore rules and recurring items), portfolio transactions, or
+cashflow (with tags, ignored state, ignore rules, recurring items and the monthly goal), portfolio transactions, or
 the asset classes kept by hand — and imports such a file back. Administrators also move the
 shared listings and their end-of-day prices this way; on a new instance that file goes first, so
 the listings a portfolio or assets file names exist when it lands.
@@ -422,3 +453,20 @@ standalone on fixtures when no API URL is configured. Most application logic sti
 Go backend.
 
 → Details: [Web app](%5B020%5D_WEB_APP.md)
+
+### Landing page [040]
+The root is a public landing page for everyone, signed in or not: three questions — where did my money go, how did my investments do, is my wealth growing —
+each answered by an annotated capture of the page that answers it, then the AI connector, what
+ta11y never asks for, and a call to action: **Sign in**, or **Go to account** once signed in.
+Access stays invitation-only, so there is no sign-up.
+
+→ Details: [Landing page](%5B040%5D_LANDING_PAGE.md)
+
+### Legal pages [041]
+A privacy statement, terms of use and a contact page, readable without signing in and linked from
+the footer of the landing page and the sign-in page. They describe what ta11y actually stores, the
+two strictly necessary cookies, who receives data (Google for sign-in and hosting, an AI app only
+once you connect it), and that data is kept until the account is deleted, on request. They are
+drafts until the operator's details are filled in and the texts are reviewed.
+
+→ Details: [Legal pages](%5B041%5D_LEGAL_PAGES.md)

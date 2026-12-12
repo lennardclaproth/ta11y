@@ -5,19 +5,36 @@
 
 	import Spinner from '$lib/components/atoms/spinner/Spinner.svelte';
 	import { accountStore } from '$lib/stores/account.svelte';
+	import { isPublicPath, signInHref, takeReturnPath } from '$lib/services/auth';
+	import { goto } from '$app/navigation';
 
 	let { children } = $props();
 
-	// The sign-in page is the one route that must render without a session.
+	// The sign-in page renders without a session at all. The public pages (the landing page and
+	// the legal pages) are shown to everyone; they only adapt once the session is known.
 	const isSignInRoute = $derived(page.url.pathname === '/login');
+	const isPublicRoute = $derived(isPublicPath(page.url.pathname));
 
 	$effect(() => {
 		if (isSignInRoute) return;
 		void accountStore.ensureLoaded().then(() => {
-			// A signed-out visitor is sent to sign in. `accountStore` also redirects on a
-			// 401 from any later request, which covers a session lapsing mid-visit.
+			// Read where the visitor is now, not where they were when the session was asked for.
+			const onPublicPage = isPublicPath(window.location.pathname);
+			// A signed-out visitor is sent to sign in, and brought back here afterwards (the
+			// consent page of a connecting AI app relies on that). `accountStore` also
+			// redirects on a 401 from any later request, which covers a session lapsing.
+			// On a public page a signed-out visitor stays.
 			if (accountStore.isEmpty) {
-				window.location.assign('/login');
+				if (!onPublicPage) window.location.assign(signInHref());
+				return;
+			}
+			// A fresh sign-in lands on the root; go on to the page the sign-in was started
+			// from, if there was one.
+			if (accountStore.hasAccount) {
+				const back = takeReturnPath();
+				if (back && back !== page.url.pathname + page.url.search) {
+					void goto(back, { replaceState: true });
+				}
 			}
 		});
 	});
@@ -26,6 +43,9 @@
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
 
 {#if isSignInRoute}
+	{@render children()}
+{:else if isPublicRoute}
+	<!-- The public pages need no API, so they render at once, whatever the session. -->
 	{@render children()}
 {:else if accountStore.hasAccount}
 	{@render children()}

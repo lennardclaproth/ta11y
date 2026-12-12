@@ -100,7 +100,7 @@ erDiagram
     }
 ```
 
-Physical names: Postgres `account.accounts`; SQLite flattens to `accounts`. Uniqueness is
+Physical name: `account.accounts`. Uniqueness is
 enforced on **`name`** (not `external_id`). There is no status column — an account has no
 lifecycle/state machine.
 
@@ -133,6 +133,22 @@ sequenceDiagram
     AP->>AP: assets.Commands.CreateAccount (projection)
 ```
 
+## Deletion (erasure)
+
+`DELETE /accounts/{account_id}` (admin only) is how a person's erasure request is carried
+out ([041]). `SQLXAccountStore.Delete` runs in one transaction: it removes the account's
+portfolio transactions and `import.imports` rows first, because their foreign keys only null
+the link (a manual trade has no import to cascade with), then the account row, which cascades to sessions, identities, OAuth grants and tokens, the cashflow, portfolio
+and assets projections with everything under them, and the wealth goal. An administrator
+cannot delete the account they are signed in with. The allowlist is separate: an address left
+on it signs in again to a new, empty account. The bootstrapped default account is seeded
+again on the next start. An import still running for the account fails once its rows are gone.
+The store hands back the stored uploads of unfinished imports, and `account.deleted` carries them
+to the importer, which removes the files; the notify hub closes the account's websockets and
+refuses any that register later. If the event cannot be published the account is still
+deleted, the request still succeeds, and the failure is logged (`ErrDeletionNotAnnounced`).
+Database backups keep erased rows for up to 7 days.
+
 ## Validation & error mapping
 
 | Condition | Error | HTTP status |
@@ -140,6 +156,8 @@ sequenceDiagram
 | Empty/whitespace name | `ErrAccountNameRequired` (domain) / transport `isValid` | 400 |
 | Name > 255 chars | transport `isValid` | 400 |
 | Name already taken | `ErrAccountAlreadyExists` (unique violation on `name`) | 409 |
+| Delete: unknown account | `ErrAccountNotFound` | 404 |
+| Delete: the caller's own account | `ErrCannotDeleteOwnAccount` | 409 |
 | Anything else | — | 500 |
 
 `external_id` is free-form and optional; it is not format-validated and not unique.
@@ -149,6 +167,7 @@ sequenceDiagram
 | Topic | Constant | Payload | Published when | Consumers (current code) |
 | --- | --- | --- | --- | --- |
 | `account.created` | `account.TopicCreated` | `Created{AccID uuid.UUID}` | after a successful insert | portfolio projection, assets projection |
+| `account.deleted` | `account.TopicDeleted` | `Deleted{AccID uuid.UUID, Uploads []string}` | after a successful delete | notify hub: closes the account's websockets (1008 `account_deleted`); importer: removes the unfinished uploads |
 
 **Intended vs. implemented fan-out.** `FEATURES.md` describes the fan-out reaching
 portfolio, cashflow, assets, **and** importer. In the refactored tree only **portfolio**
@@ -166,6 +185,7 @@ the new structure. See [Refactor state](#refactor-state).
 | `internal/account/events.go` | `TopicCreated` + `Created` payload |
 | `internal/account/errors.go` | `ErrAccountNotFound` / `ErrAccountAlreadyExists` / `ErrAccountNameRequired` |
 | `transport/http/handlers/account/create.go` | `POST /accounts` handler + DTOs + error mapping |
+| `transport/http/handlers/account/delete.go` | `DELETE /accounts/{account_id}` (admin only) |
 | `internal/storage/sqlx_account_store.go` | `SQLXAccountStore` implementing both store interfaces |
 | `internal/bootstrap/accounts.go` | Seeds a default account on startup through `account.Commands`/`account.Queries` |
 | `transport/messaging/handlers/{portfolio,assets}/account_created.go` | Projection subscribers |
@@ -176,5 +196,6 @@ the new structure. See [Refactor state](#refactor-state).
   currently serves `POST /accounts`.
 - **Bootstrap seeding** goes through `account.Commands` and follows its event behavior when it
   creates the default account.
-- **Not implemented:** update/delete/list account operations; a `GET /accounts` read endpoint;
-  cashflow and importer `account.created` projections.
+- `POST /accounts`, `GET /accounts` and `DELETE /accounts/{account_id}` are served, all
+  admin only.
+- **Not implemented:** updating an account; self-service deletion.

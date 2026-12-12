@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -143,7 +144,7 @@ func TestResequenceClassRefusesAnAdjustBeforeTheOpening(t *testing.T) {
 		{ID: uuid.New(), AssetID: item, ChangeType: ChangeTypeSet, Amount: euros(1_000), EffectiveDate: onDay("2026-02-01")},
 		{ID: uuid.New(), AssetID: item, ChangeType: ChangeTypeAdjust, Direction: &increase, Amount: euros(300), EffectiveDate: onDay("2026-01-01")},
 	}
-	if _, _, err := resequenceClass([]Asset{{ID: item}}, mutations); err != ErrOpeningNotSet {
+	if _, _, err := resequenceClass([]Asset{{ID: item}}, mutations); !errors.Is(err, ErrOpeningNotSet) {
 		t.Fatalf("want ErrOpeningNotSet, got %v", err)
 	}
 }

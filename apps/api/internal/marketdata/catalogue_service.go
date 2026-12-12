@@ -126,7 +126,7 @@ func (c *Catalogue) StartSeed(ctx context.Context, source Source, pages int) (*C
 		return nil, fmt.Errorf("catalogue seed: failed to record sync: %w", err)
 	}
 
-	go c.runSeed(run, source, pages)
+	go c.runSeed(run, source, pages) //nolint:gosec // the seed outlives the request that starts it on purpose
 	return run, nil
 }
 

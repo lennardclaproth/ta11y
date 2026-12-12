@@ -43,12 +43,12 @@ var (
 func NewSQLXPortfolioStore(db *DB) *SQLXPortfolioStore {
 	return &SQLXPortfolioStore{
 		db:                 db,
-		accountsTable:      qualifyTableAs(db, SchemaPortfolio, TableAccounts, "portfolio_accounts"),
-		transactionsTable:  qualifyTableAs(db, SchemaPortfolio, TableTransactions, "portfolio_transactions"),
-		positionsTable:     qualifyTable(db, SchemaPortfolio, TablePositions),
-		posSnapshotsTable:  qualifyTable(db, SchemaPortfolio, TablePosSnapshots),
-		portSnapshotsTable: qualifyTable(db, SchemaPortfolio, TablePortSnapshots),
-		listingsTable:      qualifyTable(db, SchemaMarketData, TableListings),
+		accountsTable:      qualifyTable(SchemaPortfolio, TableAccounts),
+		transactionsTable:  qualifyTable(SchemaPortfolio, TableTransactions),
+		positionsTable:     qualifyTable(SchemaPortfolio, TablePositions),
+		posSnapshotsTable:  qualifyTable(SchemaPortfolio, TablePosSnapshots),
+		portSnapshotsTable: qualifyTable(SchemaPortfolio, TablePortSnapshots),
+		listingsTable:      qualifyTable(SchemaMarketData, TableListings),
 	}
 }
 
@@ -598,6 +598,42 @@ func (s *SQLXPortfolioStore) SnapshotsForAccount(
 	return snapshots, nil
 }
 
+// PositionSnapshots returns one position's daily snapshots within an optional date
+// range, ordered by occurrence (default ascending), optionally limited.
+func (s *SQLXPortfolioStore) PositionSnapshots(
+	ctx context.Context,
+	accountID, positionID uuid.UUID,
+	limit *int,
+	from, to *time.Time,
+	sort *sorting.Direction,
+) ([]*portfolio.PositionSnapshot, error) {
+	dir := "ASC"
+	if sort != nil {
+		dir = normalizeSortOrder(string(*sort))
+	}
+	query := fmt.Sprintf(`SELECT * FROM %s WHERE account_id = ? AND position_id = ?`, s.posSnapshotsTable)
+	args := []any{accountID, positionID}
+	if from != nil {
+		query += " AND occurred_at >= ?"
+		args = append(args, *from)
+	}
+	if to != nil {
+		query += " AND occurred_at <= ?"
+		args = append(args, *to)
+	}
+	query += fmt.Sprintf(" ORDER BY occurred_at %s, id ASC", dir)
+	if limit != nil {
+		query += " LIMIT ?"
+		args = append(args, *limit)
+	}
+
+	var snapshots []*portfolio.PositionSnapshot
+	if err := sqlx.SelectContext(ctx, s.db.GetExecutor(ctx), &snapshots, s.db.Rebind(query), args...); err != nil {
+		return nil, fmt.Errorf("portfolio store: position snapshots: %w", err)
+	}
+	return snapshots, nil
+}
+
 // PositionsWithLatestSnapshot returns account positions joined with their latest
 // position snapshot, optionally including closed positions.
 func (s *SQLXPortfolioStore) PositionsWithLatestSnapshot(
@@ -605,31 +641,7 @@ func (s *SQLXPortfolioStore) PositionsWithLatestSnapshot(
 	accID uuid.UUID,
 	includeClosed bool,
 ) ([]*portfolio.PositionWithLatestSnapshot, error) {
-	query := fmt.Sprintf(`
-		SELECT
-			p.id,
-			p.symbol,
-			ls.name,
-			p.quantity,
-			p.cost_basis,
-			p.realized_pnl,
-			ls.market_value,
-			ls.unrealized_pnl_pct,
-			ls.occurred_at AS last_snapshot_at,
-			p.open_date,
-			p.close_date,
-			(p.close_date IS NOT NULL) AS is_closed
-		FROM %s p
-		LEFT JOIN %s ls
-			ON ls.id = (
-				SELECT ps.id
-				FROM %s ps
-				WHERE ps.position_id = p.id
-				ORDER BY ps.occurred_at DESC, ps.id DESC
-				LIMIT 1
-			)
-		WHERE p.account_id = ?
-	`, s.positionsTable, s.posSnapshotsTable, s.posSnapshotsTable)
+	query := s.positionsWithLatestSnapshotQuery()
 	args := []any{accID}
 	if !includeClosed {
 		query += " AND p.close_date IS NULL"
@@ -641,6 +653,64 @@ func (s *SQLXPortfolioStore) PositionsWithLatestSnapshot(
 		return nil, fmt.Errorf("portfolio store: positions with latest snapshot: %w", err)
 	}
 	return rows, nil
+}
+
+// PositionWithLatestSnapshot returns one of the account's positions joined with its
+// latest position snapshot, or nil when the account holds no position with that id.
+func (s *SQLXPortfolioStore) PositionWithLatestSnapshot(
+	ctx context.Context,
+	accID, positionID uuid.UUID,
+) (*portfolio.PositionWithLatestSnapshot, error) {
+	query := s.positionsWithLatestSnapshotQuery() + " AND p.id = ?"
+	var row portfolio.PositionWithLatestSnapshot
+	if err := sqlx.GetContext(ctx, s.db.GetExecutor(ctx), &row, s.db.Rebind(query), accID, positionID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("portfolio store: position with latest snapshot: %w", err)
+	}
+	return &row, nil
+}
+
+// positionsWithLatestSnapshotQuery selects an account's positions with their latest
+// snapshot and linked listing; callers append further AND conditions.
+func (s *SQLXPortfolioStore) positionsWithLatestSnapshotQuery() string {
+	return fmt.Sprintf(`
+		SELECT
+			p.id,
+			p.symbol,
+			p.isin,
+			ls.name,
+			p.listing_id,
+			p.quantity,
+			p.cost_basis,
+			p.realized_pnl,
+			p.income,
+			p.fees,
+			p.taxes,
+			ls.market_value,
+			ls.unrealized_pnl_pct,
+			ls.total_pnl,
+			ls.total_pnl_pct,
+			ls.occurred_at AS last_snapshot_at,
+			p.open_date,
+			p.close_date,
+			(p.close_date IS NOT NULL) AS is_closed,
+			l.isin AS listing_isin,
+			l.type AS listing_type,
+			l.exchange AS listing_exchange,
+			l.currency AS listing_currency
+		FROM %s p
+		LEFT JOIN %s ls
+			ON ls.id = (
+				SELECT ps.id
+				FROM %s ps
+				WHERE ps.position_id = p.id
+				ORDER BY ps.occurred_at DESC, ps.id DESC
+				LIMIT 1
+			)
+		LEFT JOIN %s l ON l.id = p.listing_id
+		WHERE p.account_id = ?`, s.positionsTable, s.posSnapshotsTable, s.posSnapshotsTable, s.listingsTable)
 }
 
 func buildPortfolioTransactionWhereClause(query portfolio.TransactionListQuery) (string, []any) {
@@ -669,24 +739,36 @@ func buildPortfolioTransactionWhereClause(query portfolio.TransactionListQuery) 
 		if v == "" {
 			return
 		}
-		conditions = append(conditions, fmt.Sprintf("LOWER(%s) LIKE ?", column))
-		args = append(args, "%"+strings.ToLower(v)+"%")
+		conditions = append(conditions, fmt.Sprintf("LOWER(%s) LIKE ?"+likeEscape, column))
+		args = append(args, containsPattern(v))
 	}
 
 	appendContains("t.source", query.Source)
 	if listing := strings.TrimSpace(query.Listing); listing != "" {
-		pattern := "%" + strings.ToLower(listing) + "%"
-		conditions = append(conditions, "(LOWER(COALESCE(NULLIF(TRIM(t.symbol), ''), l.symbol, '')) LIKE ? OR LOWER(COALESCE(t.isin, '')) LIKE ?)")
+		pattern := containsPattern(listing)
+		conditions = append(conditions, "(LOWER(COALESCE(NULLIF(TRIM(t.symbol), ''), l.symbol, '')) LIKE ?"+likeEscape+" OR LOWER(COALESCE(t.isin, '')) LIKE ?"+likeEscape+")")
 		args = append(args, pattern, pattern)
 	}
 	if q := strings.TrimSpace(query.Q); q != "" {
-		pattern := "%" + strings.ToLower(q) + "%"
+		pattern := containsPattern(q)
 		conditions = append(
 			conditions,
-			"(LOWER(t.description) LIKE ? OR LOWER(t.source) LIKE ? OR LOWER(COALESCE(NULLIF(TRIM(t.symbol), ''), l.symbol, '')) LIKE ? OR LOWER(COALESCE(t.isin, '')) LIKE ?)",
+			"(LOWER(t.description) LIKE ?"+likeEscape+" OR LOWER(t.source) LIKE ?"+likeEscape+
+				" OR LOWER(COALESCE(NULLIF(TRIM(t.symbol), ''), l.symbol, '')) LIKE ?"+likeEscape+
+				" OR LOWER(COALESCE(t.isin, '')) LIKE ?"+likeEscape+")",
 		)
 		args = append(args, pattern, pattern, pattern, pattern)
 	}
 
 	return " WHERE " + strings.Join(conditions, " AND "), args
+}
+
+// likeEscape names the escape character containsPattern uses.
+const likeEscape = ` ESCAPE '\'`
+
+// containsPattern is a lower-cased LIKE pattern matching value anywhere, with the LIKE
+// wildcards and the escape character in value taken literally.
+func containsPattern(value string) string {
+	escaped := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(value))
+	return "%" + escaped + "%"
 }

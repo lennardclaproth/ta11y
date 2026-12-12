@@ -3,6 +3,7 @@ package backup
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/lennardclaproth/ta11y/internal/assets"
 	"github.com/lennardclaproth/ta11y/internal/cashflow"
@@ -105,6 +106,17 @@ func (f *CashflowFile) validate() error {
 		if !validDirection(d.Direction) {
 			return invalid("recurring dismissal %q has direction %q", d.MatchKey, d.Direction)
 		}
+	}
+	months := make(map[time.Time]bool, len(f.WealthGoals))
+	for _, g := range f.WealthGoals {
+		if g.SharePercent < 0 || g.SharePercent > 100 {
+			return invalid("wealth goal from %s has share %d%%", g.EffectiveFrom.Format(time.DateOnly), g.SharePercent)
+		}
+		month := g.month()
+		if months[month] {
+			return invalid("two wealth goals start in %s", month.Format("2006-01"))
+		}
+		months[month] = true
 	}
 	return nil
 }

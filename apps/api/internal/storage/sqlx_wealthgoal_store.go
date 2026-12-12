@@ -30,8 +30,8 @@ var (
 func NewSQLXWealthGoalStore(db *DB) *SQLXWealthGoalStore {
 	return &SQLXWealthGoalStore{
 		db:                db,
-		goalsTable:        qualifyTableAs(db, SchemaWealthGoal, TableWealthGoals, "wealth_goals"),
-		transactionsTable: qualifyTable(db, SchemaCashflow, TableTransactions),
+		goalsTable:        qualifyTable(SchemaWealthGoal, TableWealthGoals),
+		transactionsTable: qualifyTable(SchemaCashflow, TableTransactions),
 	}
 }
 
@@ -83,9 +83,6 @@ func (s *SQLXWealthGoalStore) ListGoals(ctx context.Context, accountID uuid.UUID
 // hides them too.
 func (s *SQLXWealthGoalStore) MonthlyPurposeTotals(ctx context.Context, accountID uuid.UUID, from time.Time) ([]wealthgoal.MonthlyPurposeTotals, error) {
 	monthExpr := "TO_CHAR(DATE_TRUNC('month', date), 'YYYY-MM-01')"
-	if s.db.DriverName() == string(Sqlite) {
-		monthExpr = "COALESCE(STRFTIME('%Y-%m-01', date), SUBSTR(CAST(date AS TEXT), 1, 7) || '-01')"
-	}
 
 	query := s.db.Rebind(fmt.Sprintf(`
 		SELECT

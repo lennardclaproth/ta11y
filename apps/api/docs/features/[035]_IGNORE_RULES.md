@@ -124,8 +124,7 @@ erDiagram
     }
 ```
 
-Physical names: Postgres `cashflow.ignore_rules`; SQLite `cashflow_ignore_rules`.
-Migration pair `20261020130000_cashflow_ignore_rules.sql`.
+Physical name: `cashflow.ignore_rules`. Migration `20261020130000_cashflow_ignore_rules.sql`.
 
 **`ignore_overridden`** is the invariant the whole feature rests on: it records that a
 row's ignored state was decided by a person. Every by-hand ignore/restore sets it, and
@@ -197,8 +196,8 @@ that caused it; an unknown rule → 404; store errors → 500.
 - **What a rule may not contain.** `contains` is at least 3 characters and carries no `%`,
   `_` or `\`. The first two are LIKE wildcards in the query the text ends up in, so they
   would walk past the minimum length — `a%z` is three characters and matches almost every
-  statement. The backslash is the LIKE escape character on Postgres and an ordinary
-  character on SQLite, so one rule would catch two different sets. A saved rule runs unseen
+  statement. The backslash is the LIKE escape character, so a rule carrying one would not
+  match the text it shows. A saved rule runs unseen
   on every later import, so the refusal happens before it is stored.
 - **What a rule may touch.** `ignored = false AND ignore_overridden = false`, within the
   account, plus `import_id = ?` when scoped to an import. `CountIgnoreRuleTargets` counts

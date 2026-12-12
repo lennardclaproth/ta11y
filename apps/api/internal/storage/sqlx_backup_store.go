@@ -14,6 +14,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/importer"
 	"github.com/lennardclaproth/ta11y/internal/marketdata"
 	"github.com/lennardclaproth/ta11y/internal/portfolio"
+	"github.com/lennardclaproth/ta11y/internal/wealthgoal"
 )
 
 // SQLXBackupStore reads an account's source records for a backup and merges a backup
@@ -30,6 +31,7 @@ type SQLXBackupStore struct {
 	recurringItemsTable     string
 	recurringLinksTable     string
 	recurringDismissalTable string
+	wealthGoalsTable        string
 	portfolioTable          string
 	classesTable            string
 	itemsTable              string
@@ -51,21 +53,22 @@ var (
 func NewSQLXBackupStore(db *DB) *SQLXBackupStore {
 	return &SQLXBackupStore{
 		db:                      db,
-		importsTable:            qualifyTable(db, SchemaImports, TableImports),
-		vendorsTable:            qualifyTable(db, SchemaVendors, TableVendors),
-		cashflowTable:           qualifyTable(db, SchemaCashflow, TableTransactions),
-		ignoreRulesTable:        qualifyTableAs(db, SchemaCashflow, TableIgnoreRules, "cashflow_ignore_rules"),
-		recurringItemsTable:     qualifyTableAs(db, SchemaCashflow, TableRecurringItems, "cashflow_recurring_items"),
-		recurringLinksTable:     qualifyTableAs(db, SchemaCashflow, TableRecurringLinks, "cashflow_recurring_links"),
-		recurringDismissalTable: qualifyTableAs(db, SchemaCashflow, TableRecurringDismissals, "cashflow_recurring_dismissals"),
-		portfolioTable:          qualifyTableAs(db, SchemaPortfolio, TableTransactions, "portfolio_transactions"),
-		classesTable:            qualifyTableAs(db, SchemaAssets, TableAssetClasses, "asset_classes"),
-		itemsTable:              qualifyTableAs(db, SchemaAssets, TableAssetItems, "asset_items"),
-		mutationsTable:          qualifyTableAs(db, SchemaAssets, TableAssetMutations, "asset_mutations"),
-		purchasesTable:          qualifyTableAs(db, SchemaAssets, TableAssetPurchases, "asset_purchases"),
-		listingsTable:           qualifyTable(db, SchemaMarketData, TableListings),
-		eodsTable:               qualifyTable(db, SchemaMarketData, TableEOD),
-		providersTable:          qualifyTable(db, SchemaMarketData, TableProviders),
+		importsTable:            qualifyTable(SchemaImports, TableImports),
+		vendorsTable:            qualifyTable(SchemaVendors, TableVendors),
+		cashflowTable:           qualifyTable(SchemaCashflow, TableTransactions),
+		ignoreRulesTable:        qualifyTable(SchemaCashflow, TableIgnoreRules),
+		recurringItemsTable:     qualifyTable(SchemaCashflow, TableRecurringItems),
+		recurringLinksTable:     qualifyTable(SchemaCashflow, TableRecurringLinks),
+		recurringDismissalTable: qualifyTable(SchemaCashflow, TableRecurringDismissals),
+		wealthGoalsTable:        qualifyTable(SchemaWealthGoal, TableWealthGoals),
+		portfolioTable:          qualifyTable(SchemaPortfolio, TableTransactions),
+		classesTable:            qualifyTable(SchemaAssets, TableAssetClasses),
+		itemsTable:              qualifyTable(SchemaAssets, TableAssetItems),
+		mutationsTable:          qualifyTable(SchemaAssets, TableAssetMutations),
+		purchasesTable:          qualifyTable(SchemaAssets, TableAssetPurchases),
+		listingsTable:           qualifyTable(SchemaMarketData, TableListings),
+		eodsTable:               qualifyTable(SchemaMarketData, TableEOD),
+		providersTable:          qualifyTable(SchemaMarketData, TableProviders),
 	}
 }
 
@@ -136,6 +139,14 @@ func (s *SQLXBackupStore) RecurringDismissals(ctx context.Context, accID uuid.UU
 	var out []cashflow.DismissedSuggestion
 	err := s.selectAll(ctx, &out, "recurring dismissals",
 		fmt.Sprintf(`SELECT match_key, direction FROM %s WHERE account_id = ? ORDER BY created_at ASC`, s.recurringDismissalTable), accID)
+	return out, err
+}
+
+// WealthGoals returns every goal the account set, oldest first.
+func (s *SQLXBackupStore) WealthGoals(ctx context.Context, accID uuid.UUID) ([]*wealthgoal.Goal, error) {
+	var out []*wealthgoal.Goal
+	err := s.selectAll(ctx, &out, "wealth goals",
+		fmt.Sprintf(`SELECT id, account_id, share_percent, effective_from, created_at, updated_at FROM %s WHERE account_id = ? ORDER BY effective_from ASC`, s.wealthGoalsTable), accID)
 	return out, err
 }
 
@@ -298,7 +309,7 @@ func (s *SQLXBackupStore) PortfolioChecksums(ctx context.Context, checksums []st
 	return s.checksums(ctx, s.portfolioTable, checksums)
 }
 
-// checksumLookupBatch keeps one IN list well under the parameter limits of both dialects.
+// checksumLookupBatch keeps one IN list well under the Postgres parameter limit.
 const checksumLookupBatch = 500
 
 func (s *SQLXBackupStore) checksums(ctx context.Context, table string, checksums []string) (map[string]uuid.UUID, error) {
@@ -366,11 +377,13 @@ func (s *SQLXBackupStore) InsertCashflowTransactions(ctx context.Context, txs []
 		INSERT INTO %s (
 			id, account_id, description, note, source, amount_cents,
 			direction, date, checksum, created_at, updated_at, tag,
-			row_number, ignored, import_id, account_type, ignored_by_rule_id, ignore_overridden
+			row_number, ignored, import_id, account_type, ignored_by_rule_id, ignore_overridden,
+			tag_source, tag_source_client_id, tag_source_client_name
 		) VALUES (
 			:id, :account_id, :description, :note, :source, :amount_cents,
 			:direction, :date, :checksum, :created_at, :updated_at, :tag,
-			:row_number, :ignored, :import_id, :account_type, :ignored_by_rule_id, :ignore_overridden
+			:row_number, :ignored, :import_id, :account_type, :ignored_by_rule_id, :ignore_overridden,
+			:tag_source, :tag_source_client_id, :tag_source_client_name
 		)
 	`, s.cashflowTable), txs)
 	return err
@@ -441,6 +454,15 @@ func (s *SQLXBackupStore) InsertDismissals(ctx context.Context, accID uuid.UUID,
 		VALUES (:id, :account_id, :match_key, :direction, :created_at)
 		ON CONFLICT (account_id, match_key, direction) DO NOTHING
 	`, s.recurringDismissalTable), rows)
+}
+
+// InsertWealthGoals adds goals for months the account has none for.
+func (s *SQLXBackupStore) InsertWealthGoals(ctx context.Context, goals []*wealthgoal.Goal) (int, error) {
+	return insertRows(ctx, s, "wealth goals", fmt.Sprintf(`
+		INSERT INTO %s (id, account_id, share_percent, effective_from, created_at, updated_at)
+		VALUES (:id, :account_id, :share_percent, :effective_from, :created_at, :updated_at)
+		ON CONFLICT (account_id, effective_from) DO NOTHING
+	`, s.wealthGoalsTable), goals)
 }
 
 // InsertPortfolioTransactions writes portfolio transactions.

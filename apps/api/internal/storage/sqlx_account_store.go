@@ -12,6 +12,7 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/lennardclaproth/ta11y/internal/account"
+	"github.com/lennardclaproth/ta11y/internal/importer"
 )
 
 // SQLXAccountStore persists and reads account records. It satisfies the account
@@ -30,7 +31,7 @@ var (
 func NewSQLXAccountStore(db *DB) *SQLXAccountStore {
 	return &SQLXAccountStore{
 		db:        db,
-		tableName: qualifyTable(db, SchemaAccount, TableAccounts),
+		tableName: qualifyTable(SchemaAccount, TableAccounts),
 	}
 }
 
@@ -61,6 +62,45 @@ func (s *SQLXAccountStore) SetEmail(ctx context.Context, id uuid.UUID, email str
 		return err
 	}
 	return nil
+}
+
+// Delete erases the account row, which cascades to its sessions, identities, OAuth
+// grants and tokens, the cashflow, portfolio and assets projections with everything under
+// them, and the wealth goal. Two tables only lose their account link on delete — import
+// records and portfolio transactions (an imported trade goes with its import, a manual one
+// would stay) — so both are removed first, in the same transaction. It returns the stored
+// uploads of imports that had not finished: those files are only removed once processed.
+func (s *SQLXAccountStore) Delete(ctx context.Context, id uuid.UUID) ([]string, error) {
+	var uploads []string
+	err := s.db.WithTx(ctx, func(ctx context.Context) error {
+		exec := s.db.GetExecutor(ctx)
+		unfinished := s.db.Rebind(fmt.Sprintf(`SELECT path FROM %s WHERE account_id = ? AND status IN (?, ?) AND path <> ''`,
+			qualifyTable(SchemaImports, TableImports)))
+		if err := sqlx.SelectContext(ctx, exec, &uploads, unfinished, id, importer.ImportStatusPending, importer.ImportStatusProcessing); err != nil {
+			return fmt.Errorf("unfinished uploads: %w", err)
+		}
+		for _, tbl := range []string{
+			qualifyTable(SchemaPortfolio, TableTransactions),
+			qualifyTable(SchemaImports, TableImports),
+		} {
+			query := s.db.Rebind(fmt.Sprintf(`DELETE FROM %s WHERE account_id = ?`, tbl))
+			if _, err := exec.ExecContext(ctx, query, id); err != nil {
+				return fmt.Errorf("delete from %s: %w", tbl, err)
+			}
+		}
+		res, err := exec.ExecContext(ctx, s.db.Rebind(fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, s.tableName)), id)
+		if err != nil {
+			return fmt.Errorf("delete account: %w", err)
+		}
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return account.ErrAccountNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return uploads, nil
 }
 
 // GetByID returns one account by ID, or account.ErrAccountNotFound when absent.

@@ -20,6 +20,7 @@ type CashflowImportResponse struct {
 	RecurringItems CountResponse   `json:"recurring_items"`
 	RecurringLinks CountResponse   `json:"recurring_links"`
 	Dismissals     CountResponse   `json:"recurring_dismissals"`
+	WealthGoals    CountResponse   `json:"wealth_goals"`
 	Missing        MissingResponse `json:"missing"`
 }
 
@@ -32,6 +33,7 @@ func toCashflowImportResponse(r *backup.CashflowResult) CashflowImportResponse {
 		RecurringItems: toCount(r.RecurringItems),
 		RecurringLinks: toCount(r.RecurringLinks),
 		Dismissals:     toCount(r.Dismissals),
+		WealthGoals:    toCount(r.WealthGoals),
 		Missing:        toMissing(r.Missing),
 	}
 }
@@ -39,7 +41,7 @@ func toCashflowImportResponse(r *backup.CashflowResult) CashflowImportResponse {
 // ExportCashflow returns the signed-in account's cashflow as a backup file.
 //
 // @Summary     Export cashflow
-// @Description Returns every cashflow transaction of the signed-in account with its tag and ignored state, the imports that brought them in, the ignore rules, and the recurring items with their links and dismissals, as one JSON file.
+// @Description Returns every cashflow transaction of the signed-in account with its tag and ignored state, the imports that brought them in, the ignore rules, and the recurring items with their links and dismissals, and the wealth goals, as one JSON file.
 // @Tags        backup
 // @Produce     application/json
 // @Success     200 {object} backup.CashflowFile

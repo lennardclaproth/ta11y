@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/bootstrap"
 	"github.com/lennardclaproth/ta11y/internal/cashflow"
 	"github.com/lennardclaproth/ta11y/internal/config"
+	"github.com/lennardclaproth/ta11y/internal/connector"
 	"github.com/lennardclaproth/ta11y/internal/eventbus"
 	memorybus "github.com/lennardclaproth/ta11y/internal/eventbus/memory"
 	"github.com/lennardclaproth/ta11y/internal/files"
@@ -44,11 +46,13 @@ import (
 	authhttp "github.com/lennardclaproth/ta11y/transport/http/handlers/auth"
 	backuphttp "github.com/lennardclaproth/ta11y/transport/http/handlers/backup"
 	cashflowhttp "github.com/lennardclaproth/ta11y/transport/http/handlers/cashflow"
+	connectorhttp "github.com/lennardclaproth/ta11y/transport/http/handlers/connector"
 	importerhttp "github.com/lennardclaproth/ta11y/transport/http/handlers/importer"
 	marketdatahttp "github.com/lennardclaproth/ta11y/transport/http/handlers/marketdata"
 	portfoliohttp "github.com/lennardclaproth/ta11y/transport/http/handlers/portfolio"
 	vendorshttp "github.com/lennardclaproth/ta11y/transport/http/handlers/vendors"
 	wealthgoalhttp "github.com/lennardclaproth/ta11y/transport/http/handlers/wealthgoal"
+	mcptransport "github.com/lennardclaproth/ta11y/transport/mcp"
 	assetsevents "github.com/lennardclaproth/ta11y/transport/messaging/handlers/assets"
 	cashflowevents "github.com/lennardclaproth/ta11y/transport/messaging/handlers/cashflow"
 	importerevents "github.com/lennardclaproth/ta11y/transport/messaging/handlers/importer"
@@ -113,6 +117,29 @@ type application struct {
 
 	backupCommands *backup.Commands
 	backupQueries  *backup.Queries
+
+	connectorStore *storage.SQLXConnectorStore
+	// connector is nil while the MCP connector is off.
+	connector *connectorApp
+}
+
+// connectorApp is the MCP connector's wiring, present only when it is enabled.
+type connectorApp struct {
+	endpoints        connectorhttp.Endpoints
+	trustedProxyHops int
+	commands         *connector.Commands
+	queries          *connector.Queries
+}
+
+// connectorPublicPaths authenticate with bearer tokens or OAuth client parameters, not
+// the session cookie, so the server answers them with open CORS and no origin check.
+// Each metadata document is listed as itself and as a subtree, for the path-suffixed
+// variants.
+var connectorPublicPaths = []string{
+	connectorhttp.ProtectedResourceMetadataPath, connectorhttp.ProtectedResourceMetadataPath + "/",
+	connectorhttp.AuthorizationServerMetadataPath, connectorhttp.AuthorizationServerMetadataPath + "/",
+	connectorhttp.OpenIDConfigurationPath, connectorhttp.OpenIDConfigurationPath + "/",
+	connectorhttp.MCPPath, "/oauth/register", "/oauth/token", "/oauth/revoke",
 }
 
 func main() {
@@ -132,18 +159,17 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	connType := storage.ConnectionType(cfg.Database.Type)
-	db := storage.NewDB(cfg.Database.ConnStr, connType)
+	db := storage.NewDB(cfg.Database.ConnStr)
 	defer closeDB(log, db)
 
-	migrator := migrations.NewMigrator(db, connType, log)
+	migrator := migrations.NewMigrator(db, log)
 	if err := migrator.EnsureDBExists(ctx, cfg.Database.ConnStr); err != nil {
 		return fmt.Errorf("ensure database exists: %w", err)
 	}
 	if err := db.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping database: %w", err)
 	}
-	if err := migrator.RunMigrations(ctx, db, connType); err != nil {
+	if err := migrator.RunMigrations(ctx); err != nil {
 		return fmt.Errorf("run migrations: %w", err)
 	}
 
@@ -188,7 +214,12 @@ func run() error {
 
 	recoverInterruptedWork(ctx, app, log)
 
+	enableConnector(ctx, cfg, app, log)
+
 	go auth.SweepExpiredSessions(ctx, app.authStore, log)
+	if app.connector != nil {
+		go connector.SweepExpiredCredentials(ctx, app.connectorStore, log)
+	}
 
 	router := apphttp.NewRouter()
 	registerRoutes(router, app)
@@ -198,10 +229,49 @@ func run() error {
 		serverOptions = append(serverOptions, apphttp.WithSite(config.APIPrefix, apphttp.SiteHandler(cfg.Server.WebDir)))
 		log.Info(ctx, "serving the web app", "dir", cfg.Server.WebDir, "api_prefix", config.APIPrefix)
 	}
+	if app.connector != nil {
+		serverOptions = append(serverOptions, apphttp.WithPublicEndpoints(connectorPublicPaths...))
+	}
 	server := apphttp.NewServer(cfg.Server.Addr(), router, log, cfg.Server.AllowedOrigins(), serverOptions...)
 	runErr := server.Run(ctx)
 	drainBus(log, bus)
 	return runErr
+}
+
+// enableConnector switches the MCP connector on when sign-in is enabled and the API's
+// public address is known: OAuth needs a person to sign in, and clients need absolute
+// URLs. Otherwise it stays off and says why.
+func enableConnector(ctx context.Context, cfg *config.Config, app *application, log logging.Logger) {
+	if !cfg.Auth.Enabled {
+		log.Info(ctx, "mcp connector is off: it needs authentication enabled")
+		return
+	}
+	baseURL := cfg.ConnectorBaseURL()
+	if baseURL == "" {
+		log.Info(ctx, "mcp connector is off: set mcp.public_url (or MCP_PUBLIC_URL)")
+		return
+	}
+	endpoints, err := connectorhttp.NewEndpoints(baseURL)
+	if err != nil {
+		log.Warn(ctx, "mcp connector is off: invalid public URL", "error", err.Error())
+		return
+	}
+	app.connector = &connectorApp{
+		endpoints:        endpoints,
+		trustedProxyHops: cfg.MCP.TrustedProxyHops,
+		commands:         connector.NewCommands(app.connectorStore, app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource, log),
+		queries:          connector.NewQueries(app.connectorStore, app.accountQueries, cfg.Auth.IsEmailAllowed, endpoints.Resource),
+	}
+	log.Info(ctx, "mcp connector enabled", "mcp_url", endpoints.Resource, "issuer", endpoints.Issuer)
+}
+
+// buildVersion is the module version the binary was built from, for the MCP server's
+// self-description.
+func buildVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
 }
 
 // apiPathPrefix is the browser-side path the API lives under: APIPrefix when the server
@@ -325,7 +395,7 @@ func buildApplication(
 	recurringCommands := cashflow.NewRecurringCommands(recurringStore, recurringStore, recurringStore)
 	recurringQueries := cashflow.NewRecurringQueries(recurringStore)
 	portfolioQueries := portfolio.NewQueries(portfolioStore, marketDataQueries)
-	portfolioBuilder := portfolio.NewBuilder(marketDataQueries, portfolioStore, portfolioStore, portfolioStore, portfolioStore, bus)
+	portfolioBuilder := portfolio.NewBuilder(marketDataQueries, marketDataCommands, portfolioStore, portfolioStore, portfolioStore, portfolioStore, bus, log)
 	portfolioCommands := portfolio.NewCommands(portfolioStore, portfolioStore, *marketDataQueries, *vendorQueries, portfolioBuilder, log)
 	assetsQueries := assets.NewQueries(assetsStore, marketDataQueries)
 	assetsBuilder := assets.NewBuilder(assetsStore, assetsStore)
@@ -398,6 +468,8 @@ func buildApplication(
 
 		backupCommands: backupCommands,
 		backupQueries:  backupQueries,
+
+		connectorStore: storage.NewSQLXConnectorStore(db),
 	}
 }
 
@@ -418,6 +490,12 @@ func registerEventHandlers(bus eventbus.Bus, app *application) error {
 		return err
 	}
 	if err := subscribe(bus, importer.TopicCompleted, cashflowevents.NewImportCompletedHandler(app.recurringCommands, app.log).Handle); err != nil {
+		return err
+	}
+	if err := subscribe(bus, account.TopicDeleted, notify.NewAccountDeletedHandler(app.hub).Handle); err != nil {
+		return err
+	}
+	if err := subscribe(bus, account.TopicDeleted, importerevents.NewAccountDeletedHandler(app.importerCommands, app.log).Handle); err != nil {
 		return err
 	}
 	if err := subscribe(bus, importer.TopicCompleted, notify.NewImportCompletedHandler(app.hub).Handle); err != nil {
@@ -477,7 +555,7 @@ func registerRoutes(router *apphttp.Router, app *application) {
 	public("GET /auth/providers", authhttp.Providers(app.authRegistry))
 	public("GET /auth/me", authhttp.Me(app.log, app.authQueries))
 	public("POST /auth/logout", authhttp.Logout(app.log, app.authCommands, app.authCookies))
-	public("GET /auth/{provider}/login", authhttp.Login(app.log, app.authRegistry, app.authCookies, app.frontendURL))
+	public("GET /auth/{provider}/login", authhttp.Login(app.log, app.authRegistry, app.authCookies))
 	public("GET /auth/{provider}/callback", authhttp.Callback(app.log, app.authRegistry, app.authCommands, app.authCookies, app.frontendURL))
 
 	protected("GET /ws/accounts/{account_id}", app.hub.Handler())
@@ -486,6 +564,7 @@ func registerRoutes(router *apphttp.Router, app *application) {
 	// administrator's job. Ordinary clients learn their own account from /auth/me.
 	adminOnly("GET /accounts", accounthttp.List(app.log, app.accountQueries))
 	adminOnly("POST /accounts", accounthttp.Create(app.log, *app.accountCommands))
+	adminOnly("DELETE /accounts/{account_id}", accounthttp.Delete(app.log, app.accountCommands))
 
 	protected("GET /vendors", vendorshttp.List(app.log, app.vendorQueries))
 
@@ -592,6 +671,45 @@ func registerRoutes(router *apphttp.Router, app *application) {
 	protected("POST /backup/assets/import", backuphttp.ImportAssets(app.log, app.backupCommands))
 	adminOnly("GET /backup/eods/export", backuphttp.ExportEODs(app.log, app.backupQueries))
 	adminOnly("POST /backup/eods/import", backuphttp.ImportEODs(app.log, app.backupCommands))
+
+	if app.connector != nil {
+		registerConnectorRoutes(app, public, protected)
+	}
+}
+
+// registerConnectorRoutes binds the MCP endpoint and its OAuth authorization server.
+// The discovery, registration, authorization and token endpoints are public by nature
+// -- clients reach them before they hold any credential -- and /mcp authenticates with
+// its own bearer tokens. Only the consent API and the connected-apps list use the
+// session, because the person drives them from the web app.
+func registerConnectorRoutes(app *application, public, protected func(string, http.Handler)) {
+	c := app.connector
+	resourceMetadata := connectorhttp.ProtectedResourceMetadata(c.endpoints)
+	public("GET "+connectorhttp.ProtectedResourceMetadataPath, resourceMetadata)
+	public("GET "+connectorhttp.ProtectedResourceMetadataPath+"/{resource...}", resourceMetadata)
+	serverMetadata := connectorhttp.AuthorizationServerMetadata(c.endpoints)
+	for _, path := range []string{connectorhttp.AuthorizationServerMetadataPath, connectorhttp.OpenIDConfigurationPath} {
+		public("GET "+path, serverMetadata)
+		public("GET "+path+"/{issuer...}", serverMetadata)
+	}
+
+	public("POST /oauth/register", connectorhttp.RegisterClient(app.log, c.commands, c.trustedProxyHops))
+	public("GET /oauth/authorize", connectorhttp.Authorize(app.log, c.queries, c.endpoints, app.frontendURL))
+	public("POST /oauth/token", connectorhttp.Token(app.log, c.commands))
+	public("POST /oauth/revoke", connectorhttp.Revoke(app.log, c.commands))
+	protected("GET /oauth/consent", connectorhttp.ConsentDetails(app.log, c.queries, c.commands))
+	protected("POST /oauth/consent", connectorhttp.ConsentDecision(app.log, c.queries, c.commands, c.endpoints))
+
+	protected("GET /connected-apps", connectorhttp.GetConnectedApps(app.log, c.queries))
+	protected("DELETE /connected-apps/{app_id}", connectorhttp.RevokeConnectedApp(app.log, c.commands))
+
+	public(connectorhttp.MCPPath, mcptransport.NewHandler(app.log, mcptransport.Deps{
+		Connector:        c.queries,
+		ConnectorUse:     c.commands,
+		CashflowQueries:  app.cashflowQueries,
+		CashflowCommands: app.cashflowCommands,
+		PortfolioQueries: app.portfolioQueries,
+	}, buildVersion(), c.endpoints.ResourceMetadata))
 }
 
 func closeDB(log logging.Logger, db *storage.DB) {

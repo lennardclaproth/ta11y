@@ -30,8 +30,8 @@ var (
 func NewSQLXAuthStore(db *DB) *SQLXAuthStore {
 	return &SQLXAuthStore{
 		db:              db,
-		identitiesTable: qualifyTable(db, SchemaAccount, TableIdentities),
-		sessionsTable:   qualifyTable(db, SchemaAccount, TableSessions),
+		identitiesTable: qualifyTable(SchemaAccount, TableIdentities),
+		sessionsTable:   qualifyTable(SchemaAccount, TableSessions),
 	}
 }
 

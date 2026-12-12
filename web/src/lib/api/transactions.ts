@@ -7,7 +7,12 @@
  * imported row's dedup checksum carries its date, so moving it would make the next import of the
  * same statement insert it again.
  */
-import type { CashflowTransaction, PortfolioTransaction } from './types';
+import {
+	tagSources,
+	type CashflowTransaction,
+	type PortfolioTransaction,
+	type TagSource
+} from './types';
 
 const MANUAL_SOURCE = 'manual';
 
@@ -39,6 +44,22 @@ export function cashflowTagQuery(selected: string[]): { tags?: string; untagged?
 		tags: tags.join(',') || undefined,
 		untagged: selected.includes(UNTAGGED_FILTER) || undefined
 	};
+}
+
+/**
+ * The ledger's "Tagged by" filter [039]. The API takes one source, so one choice narrows the
+ * list and none or both leave it whole; anything else in the URL is dropped.
+ */
+export function cashflowTagSourceQuery(selected: string[]): TagSource | undefined {
+	const sources = tagSources.filter((source) => selected.includes(source));
+	return sources.length === 1 ? sources[0] : undefined;
+}
+
+/** Who set a row's tag, in words, or null for an untagged row. */
+export function tagSourceLabel(tx: CashflowTransaction): string | null {
+	if (!tx.tag) return null;
+	if (tx.tag_source === 'connector') return tx.tag_source_client || 'Connected app';
+	return 'You';
 }
 
 /** Whether a portfolio transaction was entered by hand rather than imported. */

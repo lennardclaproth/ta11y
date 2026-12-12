@@ -28,8 +28,9 @@ type CommandStore interface {
 	CreateAccount(ctx context.Context, acc *Account) error
 	CreateTransactions(ctx context.Context, txs []*Transaction) (int, error)
 	UpdateDate(ctx context.Context, accountID, id uuid.UUID, date time.Time, checksum string) (int, error)
-	UpdateTagByIDs(ctx context.Context, accountID uuid.UUID, ids []uuid.UUID, tag string) (int, error)
-	UpdateTagByFilter(ctx context.Context, filters TransactionFilters, tag string) (int, error)
+	// UpdateTagByIDs and UpdateTagByFilter record setBy on every row they tag.
+	UpdateTagByIDs(ctx context.Context, accountID uuid.UUID, ids []uuid.UUID, tag string, setBy TagSetter) (int, error)
+	UpdateTagByFilter(ctx context.Context, filters TransactionFilters, tag string, setBy TagSetter) (int, error)
 	// UpdateIgnoredByIDs and UpdateIgnoredByFilter are the by-hand paths, so they also
 	// record that the rows' ignored state was decided by a person. Ignore rules leave
 	// those rows alone from then on.
@@ -291,26 +292,27 @@ type TagByFilterCommand struct {
 	Filters   TransactionFilters
 }
 
-// TagByID applies a tag to one cashflow transaction.
-func (c *Commands) TagByID(ctx context.Context, accountID, id uuid.UUID, tag string) error {
-	_, err := c.TagByIDs(ctx, accountID, []uuid.UUID{id}, tag)
+// TagByID applies a tag to one cashflow transaction, recording who set it.
+func (c *Commands) TagByID(ctx context.Context, accountID, id uuid.UUID, tag string, setBy TagSetter) error {
+	_, err := c.TagByIDs(ctx, accountID, []uuid.UUID{id}, tag, setBy)
 	if err != nil {
 		return fmt.Errorf("cashflow tag by id: %w", err)
 	}
 	return nil
 }
 
-// TagByIDs applies a tag to the selected cashflow transactions.
-func (c *Commands) TagByIDs(ctx context.Context, accountID uuid.UUID, ids []uuid.UUID, tag string) (int, error) {
-	updated, err := c.cs.UpdateTagByIDs(ctx, accountID, ids, tag)
+// TagByIDs applies a tag to the selected cashflow transactions, recording who set it.
+func (c *Commands) TagByIDs(ctx context.Context, accountID uuid.UUID, ids []uuid.UUID, tag string, setBy TagSetter) (int, error) {
+	updated, err := c.cs.UpdateTagByIDs(ctx, accountID, ids, tag, setBy)
 	if err != nil {
 		return 0, fmt.Errorf("cashflow tag by ids: %w", err)
 	}
 	return updated, nil
 }
 
-// TagByFilter applies or schedules tagging based on total matched rows and async policy.
-func (c *Commands) TagByFilter(ctx context.Context, tag string, accID uuid.UUID, filters TransactionFilters) (BulkTagResult, error) {
+// TagByFilter applies or schedules tagging based on total matched rows and async policy,
+// recording who set the tag.
+func (c *Commands) TagByFilter(ctx context.Context, tag string, accID uuid.UUID, filters TransactionFilters, setBy TagSetter) (BulkTagResult, error) {
 	// The account is authoritative over anything the filters carried in.
 	filters.AccountID = accID
 	total, err := c.qs.CountByFilter(ctx, filters)
@@ -318,7 +320,7 @@ func (c *Commands) TagByFilter(ctx context.Context, tag string, accID uuid.UUID,
 		return BulkTagResult{}, fmt.Errorf("cashflow tag by filter count: %w", err)
 	}
 	// TODO: implement async tagging
-	updated, err := c.cs.UpdateTagByFilter(ctx, filters, tag)
+	updated, err := c.cs.UpdateTagByFilter(ctx, filters, tag, setBy)
 	if err != nil {
 		return BulkTagResult{}, fmt.Errorf("cashflow tag by filter update: %w", err)
 	}

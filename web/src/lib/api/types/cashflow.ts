@@ -4,6 +4,12 @@ import type { TransactionPurpose } from './wealthgoal';
 /** Cashflow direction. */
 export type CashflowDirection = 'in' | 'out';
 
+/** Who can set a transaction's tag [039]: the person in the app, or a connected AI app. */
+export const tagSources = ['user', 'connector'] as const;
+
+/** Who set a transaction's tag [039]. */
+export type TagSource = (typeof tagSources)[number];
+
 /**
  * One cashflow transaction. Mirrors `cashflow.CreateTransactionResponse`.
  * `amountCents` is 1e6-scaled (see api/money.ts), not hundredths.
@@ -18,6 +24,10 @@ export interface CashflowTransaction {
 	/** RFC3339 timestamp. */
 	date: string;
 	tag: string;
+	/** Who set the tag [039]. Only meaningful while `tag` is set. */
+	tag_source?: TagSource;
+	/** The connected app that set the tag, null when the person did. */
+	tag_source_client?: string | null;
 	ignored: boolean;
 	/** What it counts as towards the monthly wealth goal [038]; `''` is "not assigned". */
 	purpose: TransactionPurpose;
@@ -126,6 +136,8 @@ export interface CashflowTransactionFilters {
 	/** comma-separated tags */
 	tags?: string;
 	untagged?: boolean;
+	/** Only tagged rows whose tag was set by this source [039]. */
+	tag_source?: TagSource;
 	hide_ignored?: boolean;
 	/** Comma-separated goal purposes: `income`, `wealth`, `none`. */
 	purpose?: string;
@@ -257,6 +269,8 @@ export interface CashflowTransactionsQuery {
 	/** comma-separated tags */
 	tags?: string;
 	untagged?: boolean;
+	/** Only tagged rows whose tag was set by this source [039]. */
+	tag_source?: TagSource;
 	hide_ignored?: boolean;
 	/** Comma-separated goal purposes: `income`, `wealth`, `none`. */
 	purpose?: string;

@@ -24,6 +24,30 @@ interface ExportFormat {
 
 const isAmount = (raw: string | undefined) => /^-?\d+([.,]\d+)?$/.test((raw ?? '').trim());
 
+/** ING credit card amounts: dot decimal, commas only between groups of three ("1,160.00"). */
+const isCardAmount = (raw: string | undefined) =>
+	/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test((raw ?? '').trim());
+
+/** Header names compared the way the ING parser does: case and spaces ignored. */
+const hasColumn = (row: Record<string, string>, name: string) =>
+	Object.keys(row).some((column) => column.replace(/\s+/g, '').toLowerCase() === name);
+
+/** The ING credit card export: a card number column and no account column. */
+const isIngCardExport = (row: Record<string, string>) =>
+	hasColumn(row, 'cardnumber') && !hasColumn(row, 'account');
+
+/** Masks a full card number (13–19 digits, optionally space-grouped) to its last four. */
+const maskCardNumbers = (text: string) =>
+	text.replace(/\b\d(?: ?\d){12,18}\b/g, (match) => `**** ${match.replace(/ /g, '').slice(-4)}`);
+
+/** Drops "Card number: …" from a note and tidies the separators, as the ING parser does. */
+const redactCardNumbers = (note: string) =>
+	maskCardNumbers(note.replace(/card\s*number\s*:[\d*\s]*/gi, ' '))
+		.replace(/\s*,(?:\s*,)+\s*/g, ', ')
+		.replace(/\s+,/g, ',')
+		.replace(/\s{2,}/g, ' ')
+		.replace(/^[\s,]+|[\s,]+$/g, '');
+
 /**
  * The exports per vendor name, after `internal/importer/cashflow/parsers`. N26 is matched
  * on its English headers only; the server also accepts the German ones. DEGIRO rows are
@@ -41,14 +65,20 @@ const exportFormats: Record<string, ExportFormat> = {
 	ING: {
 		delimiter: ';',
 		required: ['Date', 'Name / Description', 'Debit/credit', 'Amount (EUR)'],
+		// The credit card export writes 2026-09-30 and 1,160.00; the bank one 20260930 and 692,16.
 		rowFails: (row) =>
-			!/^\d{8}$/.test(row['Date'] ?? '') ||
-			!['debit', 'credit'].includes((row['Debit/credit'] ?? '').toLowerCase()) ||
-			!isAmount(row['Amount (EUR)']),
-		ledgerText: (row) => ({
-			description: row['Name / Description'] ?? '',
-			note: row['Notifications'] ?? ''
-		})
+			(isIngCardExport(row)
+				? !/^\d{4}-\d{2}-\d{2}$/.test(row['Date'] ?? '') || !isCardAmount(row['Amount (EUR)'])
+				: !/^\d{8}$/.test(row['Date'] ?? '') || !isAmount(row['Amount (EUR)'])) ||
+			!['debit', 'credit'].includes((row['Debit/credit'] ?? '').toLowerCase()),
+		// A file with a card number column never keeps the number, whichever format it is.
+		ledgerText: (row) => {
+			const description = row['Name / Description'] ?? '';
+			const note = row['Notifications'] ?? '';
+			return hasColumn(row, 'cardnumber')
+				? { description: maskCardNumbers(description), note: redactCardNumbers(note) }
+				: { description, note };
+		}
 	},
 	N26: {
 		delimiter: ',',

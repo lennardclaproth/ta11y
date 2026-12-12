@@ -40,10 +40,10 @@ func (s *dateStore) CreateAccount(_ context.Context, _ *Account) error {
 func (s *dateStore) CreateTransactions(_ context.Context, _ []*Transaction) (int, error) {
 	return 0, nil
 }
-func (s *dateStore) UpdateTagByIDs(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ string) (int, error) {
+func (s *dateStore) UpdateTagByIDs(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ string, _ TagSetter) (int, error) {
 	return 0, nil
 }
-func (s *dateStore) UpdateTagByFilter(_ context.Context, _ TransactionFilters, _ string) (int, error) {
+func (s *dateStore) UpdateTagByFilter(_ context.Context, _ TransactionFilters, _ string, _ TagSetter) (int, error) {
 	return 0, nil
 }
 func (s *dateStore) UpdateIgnoredByIDs(_ context.Context, _ uuid.UUID, _ []uuid.UUID, _ bool) (int, error) {

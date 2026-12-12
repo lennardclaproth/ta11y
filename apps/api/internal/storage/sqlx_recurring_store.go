@@ -34,10 +34,10 @@ var (
 func NewSQLXRecurringStore(db *DB) *SQLXRecurringStore {
 	return &SQLXRecurringStore{
 		db:               db,
-		itemsTable:       qualifyTableAs(db, SchemaCashflow, TableRecurringItems, "cashflow_recurring_items"),
-		linksTable:       qualifyTableAs(db, SchemaCashflow, TableRecurringLinks, "cashflow_recurring_links"),
-		dismissalsTable:  qualifyTableAs(db, SchemaCashflow, TableRecurringDismissals, "cashflow_recurring_dismissals"),
-		transactionTable: qualifyTable(db, SchemaCashflow, TableTransactions),
+		itemsTable:       qualifyTable(SchemaCashflow, TableRecurringItems),
+		linksTable:       qualifyTable(SchemaCashflow, TableRecurringLinks),
+		dismissalsTable:  qualifyTable(SchemaCashflow, TableRecurringDismissals),
+		transactionTable: qualifyTable(SchemaCashflow, TableTransactions),
 	}
 }
 

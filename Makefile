@@ -35,7 +35,7 @@ endif
 # ("file requires newer Go version"). `go install` builds against the local toolchain, so
 # the copy install-tools produces is preferred over whatever else is on PATH, where a
 # package-manager build is easily stale. Falls back to PATH when that copy is absent.
-GOLANGCI_VERSION := v2.8.0
+GOLANGCI_VERSION := v2.16.0
 GOPATH_BIN := $(subst \,/,$(shell go env GOPATH))/bin
 GOLANGCI := $(wildcard $(GOPATH_BIN)/golangci-lint$(EXE))
 ifeq ($(GOLANGCI),)
@@ -89,7 +89,7 @@ help:
 	@echo "  make web-build        - Build the frontend for production (web/)"
 	@echo "  make web-env          - Create web/.env from web/.env.example if missing"
 	@echo "  make test             - Run unit tests (fast, no infra)"
-	@echo "  make test-integration - Run integration tests (real DB; SQLite, no extra infra)"
+	@echo "  make test-integration - Run integration tests (Postgres via Testcontainers; needs Docker)"
 	@echo "  make test-all         - Run unit and integration tests"
 	@echo "  make test-coverage    - Run tests with coverage report"
 	@echo "  make fmt              - Format code with go fmt"
@@ -129,7 +129,7 @@ test:
 	@echo "Running unit tests..."
 	@go test -v $(API_DIR)/...
 
-## test-integration: Run integration tests (real DB; SQLite in-process, no extra infra)
+## test-integration: Run integration tests (Postgres via Testcontainers; needs Docker)
 test-integration:
 	@echo "Running integration tests..."
 	@go test -v -tags=integration $(API_DIR)/...

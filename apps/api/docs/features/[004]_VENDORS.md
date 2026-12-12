@@ -83,7 +83,7 @@ erDiagram
     }
 ```
 
-Physical names: Postgres `vendor.vendors`; SQLite `vendors`. Index `idx_vendors_active_name (active, name)`
+Physical name: `vendor.vendors`. Index `idx_vendors_active_name (active, name)`
 serves the `ListActive` query (filter active, order by name).
 
 ## Vendor gating across features

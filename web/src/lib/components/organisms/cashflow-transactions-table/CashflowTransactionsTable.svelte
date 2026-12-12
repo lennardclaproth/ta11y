@@ -8,10 +8,17 @@
 	import SelectFilter from '$lib/components/molecules/select-filter/SelectFilter.svelte';
 	import DirectionFilter from '$lib/components/molecules/direction-filter/DirectionFilter.svelte';
 	import { scaledToNumber } from '$lib/api/money';
-	import { cashflowOriginLabel, isManualCashflowTransaction } from '$lib/api/transactions';
+	import {
+		cashflowOriginLabel,
+		isManualCashflowTransaction,
+		tagSourceLabel
+	} from '$lib/api/transactions';
 	import { purposeLabel } from '$lib/api/wealthgoal';
 	import { formatDisplayDate } from '$lib/components/molecules/calendar/calendar.utils';
-	import { purposeFilterOptions } from './cashflow-transactions-table.types';
+	import {
+		purposeFilterOptions,
+		tagSourceFilterOptions
+	} from './cashflow-transactions-table.types';
 	import Button from '$lib/components/atoms/button/Button.svelte';
 	import type {
 		Column,
@@ -43,6 +50,8 @@
 		directionFilter?: CashflowDirection | null;
 		/** Goal purposes to show: `income`, `wealth`, `none`. Empty is no filter. */
 		purposeFilter?: string[];
+		/** Who set the tag [039]: `user`, `connector`. Empty is no filter. */
+		tagSourceFilter?: string[];
 		tagOptions?: { value: string; label: string }[];
 		/** Shown when there are no rows; say "nothing yet" and "nothing matched" differently. */
 		emptyText?: string;
@@ -76,6 +85,7 @@
 		tagFilter = $bindable([]),
 		directionFilter = $bindable(null),
 		purposeFilter = $bindable([]),
+		tagSourceFilter = $bindable([]),
 		tagOptions = [],
 		emptyText = 'No transactions match your filters',
 		onSort,
@@ -127,6 +137,28 @@
 		label="Purpose"
 		onApply={() => onFilterChange?.()}
 	/>
+{/snippet}
+
+{#snippet tagSourceFilterControl()}
+	<SelectFilter
+		options={tagSourceFilterOptions}
+		bind:selected={tagSourceFilter}
+		label="Tagged by"
+		onApply={() => onFilterChange?.()}
+	/>
+{/snippet}
+
+<!-- A tag a connected AI app set names that app, so it can be reviewed apart from the
+     person's own. -->
+{#snippet taggedByCell(row: CashflowTransaction)}
+	{@const label = tagSourceLabel(row)}
+	{#if label && row.tag_source === 'connector'}
+		<Badge intent="info" variant="soft" size="sm">{label}</Badge>
+	{:else if label}
+		<span class="text-sm text-slate-600">{label}</span>
+	{:else}
+		<span class="text-sm text-slate-500">—</span>
+	{/if}
 {/snippet}
 
 {#snippet tagCell(row: CashflowTransaction)}
@@ -222,6 +254,13 @@
 			filter: descriptionFilterControl
 		},
 		{ key: 'tag', header: 'Tag', sortKey: 'tag', cell: tagCell, filter: tagFilterControl },
+		{
+			key: 'taggedBy',
+			header: 'Tagged by',
+			width: 'w-36',
+			cell: taggedByCell,
+			filter: tagSourceFilterControl
+		},
 		{ key: 'source', header: 'Entered', sortKey: 'source', width: 'w-32', cell: enteredCell },
 		...(showIgnored
 			? ([

@@ -13,6 +13,10 @@ import (
 type CommandStore interface {
 	Create(ctx context.Context, acc *Account) error
 	SetEmail(ctx context.Context, id uuid.UUID, email string) error
+	// Delete erases the account and everything held for it, or returns ErrAccountNotFound.
+	// It returns the stored uploads of the account's unfinished imports: their records are
+	// gone, so nothing else will remove the files.
+	Delete(ctx context.Context, id uuid.UUID) (uploads []string, err error)
 }
 
 // Commands exposes account write-side use cases.
@@ -60,6 +64,26 @@ func (c *Commands) SetEmail(ctx context.Context, id uuid.UUID, email string) err
 	}
 	if err := c.c.SetEmail(ctx, id, normalized); err != nil {
 		return fmt.Errorf("set email: %w", err)
+	}
+	return nil
+}
+
+// Delete erases an account and everything held for it: its sessions, identities, connected
+// apps, ledger, portfolio, assets, wealth goal and import records. It is the erasure an
+// administrator carries out on a person's request. actorID is the administrator; erasing
+// the account they are signed in with returns ErrCannotDeleteOwnAccount.
+func (c *Commands) Delete(ctx context.Context, actorID, id uuid.UUID) error {
+	if actorID == id {
+		return ErrCannotDeleteOwnAccount
+	}
+	uploads, err := c.c.Delete(ctx, id)
+	if err != nil {
+		return fmt.Errorf("delete: %w", err)
+	}
+	if c.b != nil {
+		if err := c.b.Publish(ctx, TopicDeleted, Deleted{AccID: id, Uploads: uploads}); err != nil {
+			return fmt.Errorf("%w: %w", ErrDeletionNotAnnounced, err)
+		}
 	}
 	return nil
 }

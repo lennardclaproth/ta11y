@@ -8,6 +8,8 @@ import (
 	"io"
 	"iter"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,18 +18,21 @@ import (
 	"github.com/lennardclaproth/ta11y/internal/money"
 )
 
-// IngParser parses ING CSV files and constructs Transactions.
+// IngParser parses ING CSV files and constructs Transactions. It reads both ING exports:
+// the bank account statement and the credit card statement, told apart by their header.
 type IngParser struct {
 	headerToColumn map[string]int
 	accountType    *cashflow.AccountType
+	// creditCard is set by parseHeader when the file is the credit card export, which
+	// writes dates as 2006-01-02 and amounts with a dot decimal and comma thousands.
+	creditCard bool
+	// hasCardColumn is set whenever the header carries a card number column, whatever
+	// format was detected: card numbers are then redacted from every row.
+	hasCardColumn bool
 }
 
 func NewIngParser() *IngParser {
-	acct := cashflow.AccountTypeChecking
-	return &IngParser{
-		headerToColumn: make(map[string]int),
-		accountType:    &acct,
-	}
+	return &IngParser{headerToColumn: make(map[string]int)}
 }
 
 func (p *IngParser) ParseAll(rc io.ReadCloser) (iter.Seq2[cashflow.TransactionData, error], error) {
@@ -63,7 +68,7 @@ func (p *IngParser) ParseAll(rc io.ReadCloser) (iter.Seq2[cashflow.TransactionDa
 		rowNumber := 1 // first data row after header
 		for {
 			record, err := csvReader.Read()
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				return
 			}
 			var td cashflow.TransactionData
@@ -97,6 +102,25 @@ func (p *IngParser) parseHeader(headers []string) error {
 			return fmt.Errorf("%w: %s", ErrMissingHeader, key)
 		}
 	}
+	// The credit card export is the one with a card number column and no account
+	// column; the required headers are the same in both. Both names are matched
+	// ignoring case and spaces.
+	var hasAccount bool
+	p.hasCardColumn = false
+	for h := range p.headerToColumn {
+		switch strings.ToLower(strings.ReplaceAll(h, " ", "")) {
+		case "cardnumber":
+			p.hasCardColumn = true
+		case "account":
+			hasAccount = true
+		}
+	}
+	p.creditCard = p.hasCardColumn && !hasAccount
+	acct := cashflow.AccountTypeChecking
+	if p.creditCard {
+		acct = cashflow.AccountTypeCredit
+	}
+	p.accountType = &acct
 	return nil
 }
 
@@ -113,10 +137,33 @@ func (p *IngParser) ParseRow(record []string, rowNumber int, importId uuid.UUID)
 	amountStr := p.value(record, "Amount (EUR)")
 	directionRaw := p.value(record, "Debit/credit")
 
-	// Parse amount (replace comma with dot)
-	amountStr = strings.ReplaceAll(amountStr, ",", ".")
-	var amount float64
-	if _, err := fmt.Sscanf(amountStr, "%f", &amount); err != nil {
+	// Card numbers are never kept. This runs for any file with a card number column,
+	// so a card export mistaken for the bank format still fails closed.
+	if p.hasCardColumn {
+		note = redactCardNumbers(note)
+		desc = maskCardNumbers(desc)
+	}
+
+	dateLayout := "20060102"
+	if p.creditCard {
+		// "1,160.00": the comma only groups thousands.
+		dateLayout = "2006-01-02"
+		if !ingCardAmount.MatchString(amountStr) {
+			return cashflow.TransactionData{}, fmt.Errorf("invalid amount: %q", amountStr)
+		}
+		amountStr = strings.ReplaceAll(amountStr, ",", "")
+	} else {
+		// "692,16": the comma is the decimal separator.
+		amountStr = strings.ReplaceAll(amountStr, ",", ".")
+	}
+	// The whole cleaned value has to be a number, so "3.39abc" or "1.234,56" fails the
+	// row instead of storing a prefix of it. A sign is ignored: Debit/credit alone sets
+	// the direction.
+	if !ingPlainAmount.MatchString(amountStr) {
+		return cashflow.TransactionData{}, fmt.Errorf("invalid amount: %q", amountStr)
+	}
+	amount, err := strconv.ParseFloat(amountStr, 64)
+	if err != nil {
 		return cashflow.TransactionData{}, fmt.Errorf("invalid amount: %w", err)
 	}
 
@@ -131,7 +178,7 @@ func (p *IngParser) ParseRow(record []string, rowNumber int, importId uuid.UUID)
 	}
 
 	// Parse date
-	parsedDate, err := time.Parse("20060102", dateStr)
+	parsedDate, err := time.Parse(dateLayout, dateStr)
 	if err != nil {
 		return cashflow.TransactionData{}, fmt.Errorf("invalid date: %w", err)
 	}
@@ -146,7 +193,7 @@ func (p *IngParser) ParseRow(record []string, rowNumber int, importId uuid.UUID)
 		Direction:   direction,
 		Amount:      price,
 		Date:        parsedDate,
-		AccountType: p.accountType, // default to checking for ING
+		AccountType: p.accountType,
 	}, nil
 }
 
@@ -159,4 +206,42 @@ func (p *IngParser) value(record []string, key string) string {
 		return ""
 	}
 	return strings.TrimSpace(record[idx])
+}
+
+var (
+	// ingCardAmount is a card export amount: dot decimal, commas only between groups
+	// of three digits ("1,234,567.89").
+	ingCardAmount = regexp.MustCompile(`^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$`)
+	// ingPlainAmount is a cleaned amount ParseFloat may read; it rules out NaN, Inf and
+	// exponents, which ParseFloat would accept.
+	ingPlainAmount = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+	// cardNumberLabel is a "Card number:" label and the digits, stars and spaces after it.
+	cardNumberLabel = regexp.MustCompile(`(?i)card\s*number\s*:[\d*\s]*`)
+	// unmaskedCardNumber is a run of 13 to 19 digits, optionally grouped by single
+	// spaces: the length of a full card number, longer than any amount, date or rate.
+	unmaskedCardNumber = regexp.MustCompile(`\b\d(?: ?\d){12,18}\b`)
+	doubledSeparator   = regexp.MustCompile(`\s*,(?:\s*,)+\s*`)
+	spaceBeforeComma   = regexp.MustCompile(`\s+,`)
+	repeatedSpace      = regexp.MustCompile(`\s{2,}`)
+)
+
+// redactCardNumbers removes every "Card number: …" label with the number after it,
+// masks any full card number left, and tidies the separators the removal leaves
+// behind. The rest of the note — transaction date, foreign amount, rate, fee — stays.
+func redactCardNumbers(note string) string {
+	note = cardNumberLabel.ReplaceAllString(note, " ")
+	note = maskCardNumbers(note)
+	note = doubledSeparator.ReplaceAllString(note, ", ")
+	note = spaceBeforeComma.ReplaceAllString(note, ",")
+	note = repeatedSpace.ReplaceAllString(note, " ")
+	return strings.Trim(note, " ,")
+}
+
+// maskCardNumbers replaces each full card number with a mask that keeps its last four
+// digits.
+func maskCardNumbers(s string) string {
+	return unmaskedCardNumber.ReplaceAllStringFunc(s, func(m string) string {
+		digits := strings.ReplaceAll(m, " ", "")
+		return "**** " + digits[len(digits)-4:]
+	})
 }

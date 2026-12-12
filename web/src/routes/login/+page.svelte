@@ -1,12 +1,20 @@
 <script lang="ts">
   import { page } from '$app/state';
 
+  import LegalLinks from '$lib/components/molecules/legal-links/LegalLinks.svelte';
   import NoticeBand from '$lib/components/molecules/notice-band/NoticeBand.svelte';
   import Heading from '$lib/components/atoms/typography/Heading.svelte';
   import Panel from '$lib/components/atoms/panel/Panel.svelte';
   import Spinner from '$lib/components/atoms/spinner/Spinner.svelte';
   import Text from '$lib/components/atoms/typography/Text.svelte';
-  import { listProviders, loginUrl, providerLabel, signInErrorMessage } from '$lib/services/auth';
+  import {
+    listProviders,
+    loginUrl,
+    providerLabel,
+    rememberReturnPath,
+    returnPath,
+    signInErrorMessage
+  } from '$lib/services/auth';
 
   // Sign-in is a full page navigation to the API, which redirects on to the identity
   // provider and back. It is deliberately an <a>, not a fetch: XHR cannot follow the
@@ -16,6 +24,9 @@
 
   // The callback redirects here with ?error=<reason> when a sign-in could not complete.
   const signInError = $derived(signInErrorMessage(page.url.searchParams.get('error')));
+
+  // The page that sent the visitor here, to return to once signed in.
+  const returnTo = $derived(returnPath(page.url.searchParams.get('redirect')));
 
   $effect(() => {
     listProviders()
@@ -30,7 +41,7 @@
 
 <svelte:head><title>Sign in · ta11y</title></svelte:head>
 
-<main class="flex min-h-screen items-center justify-center px-6 py-16">
+<main class="flex min-h-screen flex-col items-center justify-center gap-6 px-6 py-16">
   <Panel class="w-full max-w-md" padding="lg">
     <Heading level="h1" size="xl">Sign in</Heading>
     <Text class="mt-2 block text-sm leading-relaxed text-slate-600">
@@ -69,6 +80,9 @@
         {#each providers as provider (provider)}
           <a
             href={loginUrl(provider)}
+            onclick={() => {
+              if (returnTo) rememberReturnPath(returnTo);
+            }}
             data-sveltekit-reload
             class="inline-flex w-full items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
           >
@@ -78,4 +92,5 @@
       {/if}
     </div>
   </Panel>
+  <LegalLinks />
 </main>

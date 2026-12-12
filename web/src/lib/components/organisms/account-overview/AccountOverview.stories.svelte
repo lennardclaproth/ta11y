@@ -89,3 +89,15 @@
 		<AccountOverview {...base} layout="panel" showPeriod={false} />
 	</div>
 </Story>
+
+<!-- With the account's menu entries: export and import, and the AI apps connected to it [039]. -->
+<Story name="With account actions" asChild>
+	<div class="flex justify-end bg-taupe-100 p-4">
+		<AccountOverview
+			{...base}
+			layout="panel"
+			onExportImport={() => {}}
+			onConnectedApps={() => {}}
+		/>
+	</div>
+</Story>

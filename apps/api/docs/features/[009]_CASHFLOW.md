@@ -122,6 +122,8 @@ erDiagram
         string direction "CHECK in|out"
         date date
         string tag "default ''"
+        string tag_source "CHECK user|connector, default user [039]"
+        uuid tag_source_client_id "nullable - the connected app that set the tag [039]"
         string purpose "CHECK ''|income|wealth, default ''"
         string account_type "CHECK checking|savings|credit|brokerage, nullable"
         bool ignored "default false"
@@ -137,8 +139,7 @@ erDiagram
     IMPORTS  { uuid id PK }
 ```
 
-Physical names: Postgres `cashflow.transactions` / `cashflow.accounts`; SQLite `transactions`
-/ `cashflow_accounts`. A partial analytics index covers `(date, direction, tag) WHERE ignored = FALSE`.
+Physical names: `cashflow.transactions` / `cashflow.accounts`. A partial analytics index covers `(date, direction, tag) WHERE ignored = FALSE`.
 Note `cashflow.transactions.account_id` references the projection (`cashflow.accounts.account_id`),
 not `account.accounts` directly. The projection is created on `account.created`, as portfolio's
 and assets' are; accounts that predate that handler got theirs from the
@@ -200,7 +201,7 @@ sequenceDiagram
 
 | Capability | Method + route | Key inputs | Success |
 | --- | --- | --- | --- |
-| [009] Query | `GET /cashflow/transactions` | query: `limit/offset`, `sort_by/sort_order`, `q`, `description/note/source`, `direction`, `tags`, `untagged`, `hide_ignored`, `from/to` | 200 `{pagination, data[]}` |
+| [009] Query | `GET /cashflow/transactions` | query: `limit/offset`, `sort_by/sort_order`, `q`, `description/note/source`, `direction`, `tags`, `untagged`, `tag_source`, `hide_ignored`, `from/to` | 200 `{pagination, data[]}` |
 | [023] Manual create | `POST /cashflow/transactions/manual` | body: `transactions[]` (`date`, `amount`, `type`, `description`, `note`, `tag`, `vendor?`) | 201 `{created_count, data[]}` |
 | [032] Change date | `POST /cashflow/transactions/date` | body: `id`, `date` | 200 `{id, date}` |
 | [010] Monthly | `GET /cashflow/analytics/monthly` | query: `from`, `to`, `include_ignored` | 200 `{data[]}` |
@@ -243,8 +244,11 @@ rows updated).
 - **Filtering.** `description`/`note`/`source` use case-insensitive `LIKE %v%`; `direction`
   exact; `tags` OR-matched; `untagged` = empty tag; `hide_ignored` = `ignored = false`;
   `purpose` OR-matches `income` / `wealth` / `none` (the empty purpose) ([038]);
-  `import_id` / `ignored_by_rule` exact ([035]); `from`/`to` bound `date`; `q` fuzzy-matches
+  `import_id` / `ignored_by_rule` exact ([035]); `tag_source` matches tagged rows whose tag
+  was set by `user` or by a `connector` ([039]); `from`/`to` bound `date`; `q` fuzzy-matches
   description/note/tag. Conditions are AND-joined.
+- **Tag source ([039]).** Every tag write records who set it. The HTTP tag endpoints set the
+  person (clearing any connected-app attribution); the MCP tools set the connected app.
 - **Marking a purpose ([038]).** The direction a purpose needs is part of the match, so a
   mixed selection updates only the rows it can and the response reports `updated_count`
   against `matched_count`; clearing a purpose carries no direction predicate. The mark is

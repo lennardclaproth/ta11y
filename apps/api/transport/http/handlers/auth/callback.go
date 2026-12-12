@@ -95,7 +95,7 @@ func Callback(
 				redirectFailure(w, r, frontendURL, "email_unverified")
 			case errors.Is(err, auth.ErrEmailNotAllowed):
 				log.Warn(r.Context(), "callback: sign-in refused for an address outside the allowlist",
-					"provider", slug, "email", claims.Email)
+					"provider", slug)
 				redirectFailure(w, r, frontendURL, "not_allowed")
 			default:
 				log.Error(r.Context(), "callback: failed to authenticate", err, "provider", slug)
@@ -107,11 +107,9 @@ func Callback(
 		http.SetCookie(w, cookies.SessionCookie(issued.Token, issued.Session.ExpiresAt))
 		log.Info(r.Context(), "signed in", "provider", slug, "account_id", issued.Session.AccountID.String())
 
-		target := flow.Redirect
-		if target == "" {
-			target = frontendURL
-		}
-		http.Redirect(w, r, target, http.StatusFound)
+		// Always the configured frontend: the flow cookie is not signed, so a target read
+		// from it could be planted to send a fresh session anywhere.
+		http.Redirect(w, r, frontendURL, http.StatusFound)
 	})
 }
 

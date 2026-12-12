@@ -4,7 +4,7 @@
 >
 > **Backend packages:** `internal/portfolio` · `transport/http/handlers/portfolio` · `transport/messaging/handlers/portfolio` · `internal/storage/sqlx_portfolio_store.go`
 >
-> **Related features:** [002] CSV imports · [003] Account management · [005] Market data · [024] Assets · [001] Realtime updates
+> **Related features:** [039] MCP connector (read-only portfolio tools) · [002] CSV imports · [003] Account management · [005] Market data · [024] Assets · [001] Realtime updates
 
 ## Overview
 
@@ -43,8 +43,14 @@ classDiagram
         -QueryStore qs
         +SnapshotsForAccount(ctx, accID, ...) PortfolioSnapshot[]
         +PositionsForAccount(ctx, accID, includeClosed) PositionWithLatestSnapshot[]
+        +Overview(ctx, accID, from, to) Overview
+        +Development(ctx, accID, from, to) DevelopmentPoint[]
+        +PositionReturn(ctx, accID, positionID, from, to) PositionReturn
+        +Transactions(ctx, query) TransactionListResult
     }
     class Builder {
+        -marketdata.Queries mdq
+        -marketdata.Commands mdc
         -PortfolioStore pfs
         -PositionStore pss
         -TransactionStore ts
@@ -181,8 +187,7 @@ erDiagram
 Key constraints: `ck_portfolio_transactions_import_origin` enforces `IMPORT ⇒ import_id NOT NULL`
 and `MANUAL ⇒ import_id NULL`; `checksum` is unique; position snapshots are unique per
 `(position_id, occurred_at)` and account snapshots per `(account_id, occurred_at)`. Physical
-names: Postgres `portfolio.*`; SQLite `portfolio_accounts` / `portfolio_transactions` /
-`positions` / `position_snapshots` / `portfolio_snapshots`.
+names: `portfolio.*`.
 
 ## Lifecycles
 
@@ -230,9 +235,10 @@ sequenceDiagram
     alt not acquired
         ST-->>BLD: false → ErrBuildInProgress
     else acquired
+        BLD->>MD: RefreshEOD per traded listing (marketdata.Commands, best effort)
         BLD->>ST: Clean(account)
         BLD->>ST: replay transactions → positions
-        BLD->>MD: EOD prices (close/open) per day
+        BLD->>MD: StoredEODByListing — stored prices only, no sync
         BLD->>ST: write position snapshots (per position/day)
         BLD->>ST: aggregate → portfolio snapshots (per day)
         BLD->>BUS: Publish(portfolio.rebuilt {AccID})
@@ -288,6 +294,14 @@ succeeded in either case.
   place. Zero position snapshots ⇒ the cleared state is committed and `ErrPortfolioNoSnapshots`
   returned. The lock is taken outside the transaction and always released (fresh background
   context) even on cancellation.
+- **Prices are refreshed before the transaction, never inside it.** A sync takes and releases
+  a lock on the listing row; inside the rebuild transaction the release (on its own
+  connection) waited on the transaction's row lock, and the listing was committed as
+  permanently syncing. So the builder first resolves the listings of the account's
+  instruments (`collectInstruments` + `ListingByIdentity`, the same match positions use) and
+  calls `marketdata.Commands.RefreshEOD` for each; a failure is logged with the listing id and
+  does not fail the rebuild. Inside the transaction it reads with
+  `marketdata.Queries.StoredEODByListing`, which never syncs.
 - **Listing linking runs on every rebuild**, so a listing added after an import links the
   transactions that were already there. The match is `marketdata.Queries.ListingByIdentity`:
   the exact ISIN, or the exact symbol when the instrument has no ISIN. A present-but-unknown
@@ -345,7 +359,8 @@ There is **no** rebuild-*request* event; the only async rebuild trigger is `impo
 | Path | Responsibility |
 | --- | --- |
 | `internal/portfolio/commands.go` | Manual create/edit/delete, projection create, bulk import insert + `CommandStore`, change date |
-| `internal/portfolio/queries.go` | Snapshot/position reads, `UnlinkedProducts` for one import + `QueryStore` |
+| `internal/portfolio/queries.go` | Snapshot/position/transaction reads, period overview, development and position return for [039], `UnlinkedProducts` for one import + `QueryStore` |
+| `internal/portfolio/projection_metrics.go` | Read-side arithmetic: return vs cost basis, paid in, period summaries, chained time-weighted return, position weights, signed amounts |
 | `internal/portfolio/builder.go` | Rebuild engine + `PositionStore`/`PortfolioStore`/`TransactionStore`/`Locker`; publishes `portfolio.rebuilt` |
 | `internal/portfolio/transaction.go` · `position.go` · `portfolio.go` · `account.go` | Domain types, position math, snapshots, projection + build errors |
 | `internal/portfolio/events.go` | `TopicRebuilt` + `Rebuilt` |
